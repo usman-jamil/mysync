@@ -303,7 +303,7 @@ public sealed class CliTests : IDisposable
     {
         foreach (int i in Enumerable.Range(0, SyncThreshold + 1))
         {
-            _a.WriteFile($"many/{i:D4}.txt", "");
+            _a.WriteFile($"many/{i:D4}.txt", $"{i}"); // different contents: each one is its own upload
         }
 
         CliResult created = await InitAsync(_a);
@@ -782,6 +782,7 @@ public sealed class CliTests : IDisposable
     {
         _ = _azure.PublishConnectionString; // skips (or fails in CI) without a publishing account
         _a.WriteFile("a.txt", "a");
+        (await InitAsync(_a)).ExitCode.ShouldBe(0);
         (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0);
 
         CliResult noBaseUrl = await RunAsync(_a, new Dictionary<string, string?> { ["MYSYNC_PUBLISH_CONNECTION_STRING"] = _azure.PublishConnectionString }, "publish");

@@ -25,6 +25,11 @@ internal sealed class SyncCommands(CommandRunner runner)
         "Cli.ConfirmationRequired",
         $"This folder is large (over {LargeFileCount} files or {LargeTotalBytes / 1024 / 1024 / 1024} GB) and there is no terminal to confirm on. Run again with --yes to upload it.");
 
+    // A usage error before anything about the folder: "--parallel 0" says so even where there is no share.
+    private static readonly Error InvalidParallelism = Error.Validation(
+        "Sync.InvalidParallelism",
+        $"--parallel must be between {Application.Sync.SyncOptions.MinParallelism} and {Application.Sync.SyncOptions.MaxAllowedParallelism}.");
+
     /// <summary>
     /// Two-way sync this folder with its share: upload what changed here, download what changed in the share.
     /// The folder must already be a share: run 'mysync init' (a new share) or 'mysync clone' (an existing one) first.
@@ -43,6 +48,11 @@ internal sealed class SyncCommands(CommandRunner runner)
         CancellationToken cancellationToken = default) =>
         runner.RunAsync(async () =>
         {
+            if (runner.Options.Parallel is < Application.Sync.SyncOptions.MinParallelism or > Application.Sync.SyncOptions.MaxAllowedParallelism)
+            {
+                return runner.Fail(InvalidParallelism);
+            }
+
             Result settings = runner.CheckStorage();
             if (settings.IsFailure)
             {
