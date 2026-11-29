@@ -1,0 +1,50 @@
+ mysync · app-config                                           C:\deploy\config
+ share revision 42 · last changed by ali@SERVER01         scanned 2 minutes ago
+────────────────────────────────────────────────────────────────────────────────
+  ┌──────────────────────────────────────────────────────────────────────────┐
+──│ Published app-config                                                     │──
+ S│ revision 42 · 4 files (12.0 KB)                                          │h
+ ✓│                                                                          │…
+  │ Link                                                                     │
+ ▸│ https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/   │
+  │                                                                          │
+  │ Download everything (macOS, Linux; Windows)                              │
+  │ curl -fsSL https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1n │
+  │ R8sL3pZa/download.sh | sh                                                │
+  │ irm https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZ │
+  │ a/download.ps1 | iex                                                     │
+  │                                                                          │
+  │ The link is also in the activity list. Take it down with: mysync         │
+  │ unpublish 4fQ9xK2mT7bV1nR8sL3pZa                                         │
+  │                                                                          │
+  │  Esc  Close                                                              │
+  └──────────────────────────────────────────────────────────────────────────┘
+ 19 of 19 rows                                  storage teamstore/mysync · gzip
+────────────────────────────────────────────────────────────────────────────────
+   r  Rescan    s  Sync 6 changes    p  Push    P  Publish    ?  Help
+--- styles (foreground | background; upper case is bold) ---
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
+ddmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtTTTTTTTTTTTTTTTTTTTTtttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBtttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtKKKKKmmmmmmmmmmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..ggKKKKKggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
+cursor hidden

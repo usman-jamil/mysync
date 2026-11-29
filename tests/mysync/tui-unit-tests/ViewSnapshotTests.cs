@@ -74,6 +74,11 @@ public class ViewSnapshotTests
         ["confirm-large-upload"] = (w, h, a) => Press(MainScreen(w, h, a, LargeNewShare()), KeyInput.Of('s')).State,
         ["confirm-quit"] = (w, h, a) => Press(Syncing(w, h, a), KeyInput.Of('q')).State,
         ["help"] = (w, h, a) => Press(MainScreen(w, h, a), KeyInput.Of('?')).State,
+        ["publish-default-title"] = (w, h, a) => Press(MainScreen(w, h, a), KeyInput.Of('P')).State,
+        ["publish-titled-in-sync"] = (w, h, a) => Type(Press(MainScreen(w, h, a, StatusOf([Entry("README.md", FileStatus.Synced), Entry("docs/guide.md", FileStatus.Synced)], 2)), KeyInput.Of('P')).State, "Q3 reports").State,
+        ["progress-publish"] = (w, h, a) => Publishing(w, h, a),
+        ["published"] = (w, h, a) => Apply(Publishing(w, h, a), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication())))),
+        ["published-unverified"] = (w, h, a) => Apply(Publishing(w, h, a), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication(verified: false))))),
     };
 
     private static TuiState Select(TuiState state, string path) =>

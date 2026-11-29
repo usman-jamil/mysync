@@ -202,6 +202,9 @@ public sealed class TuiRuntime(
                 case StartPush push:
                     Refused(session.Push(push.Path, push.Share, push.Create));
                     break;
+                case StartPublish publish:
+                    Refused(session.Publish(publish.Title));
+                    break;
                 case LoadDiff diff:
                     _ = LoadDiffAsync(diff.Path);
                     break;

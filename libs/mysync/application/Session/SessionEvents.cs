@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using MySync.Application.Abstractions.Progress;
+using MySync.Application.Publishing.Publish;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Paths;
@@ -14,10 +15,11 @@ public enum JobKind
     Sync = 1,
     Resolve = 2,
     Push = 3,
+    Publish = 4,
 }
 
 /// <summary>A job of the session.</summary>
-/// <param name="Name">How messages name it: <c>rescan</c>, <c>sync</c>, <c>resolve</c>, <c>push</c>.</param>
+/// <param name="Name">How messages name it: <c>rescan</c>, <c>sync</c>, <c>resolve</c>, <c>push</c>, <c>publish</c>.</param>
 /// <param name="PushPath">A push: the item pushed (relative to the folder).</param>
 /// <param name="PushShare">A push: the share it goes to, as typed.</param>
 public sealed record SessionJob(JobKind Kind, string Name, string? PushPath = null, string? PushShare = null)
@@ -27,10 +29,12 @@ public sealed record SessionJob(JobKind Kind, string Name, string? PushPath = nu
     public static SessionJob Sync { get; } = new(JobKind.Sync, "sync");
 
     public static SessionJob Resolve { get; } = new(JobKind.Resolve, "resolve");
+
+    public static SessionJob Publish { get; } = new(JobKind.Publish, "publish");
 }
 
-/// <summary>What a finished job produced: the status for a rescan, the report for a sync, resolve or push.</summary>
-public sealed record JobResult(FolderStatus? Status = null, SyncReport? Sync = null, PushReport? Push = null);
+/// <summary>What a finished job produced: the status for a rescan, the report for a sync, resolve, push or publish.</summary>
+public sealed record JobResult(FolderStatus? Status = null, SyncReport? Sync = null, PushReport? Push = null, PublishReport? Publish = null);
 
 /// <summary>Something that happened in the session. A front end reads these in order.</summary>
 public abstract record SessionEvent;

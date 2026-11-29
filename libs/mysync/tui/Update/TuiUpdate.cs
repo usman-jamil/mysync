@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using MySync.Application.Abstractions.Progress;
 using MySync.Application.Conflicts.Diff;
+using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
@@ -117,7 +118,7 @@ public static class TuiUpdate
     private static (TuiState, ImmutableArray<Effect>) Cancel(TuiState state) =>
         (state with { Job = state.Job is { } job ? job with { Cancelling = true } : null, Banner = new Banner($"Cancelling the {state.Running?.Name}…", Role.Muted) }, [new CancelJob()]);
 
-    /// <summary>While a sync, resolve or push runs: Esc cancels, q asks, ? helps; anything that would start a job says to wait.</summary>
+    /// <summary>While a sync, resolve, push or publish runs: Esc cancels, q asks, ? helps; anything that would start a job says to wait.</summary>
     private static (TuiState, ImmutableArray<Effect>) OnJobKey(TuiState state, KeyInput key)
     {
         if (key.Code == KeyCode.Escape)
@@ -138,7 +139,7 @@ public static class TuiUpdate
         return IsJobKey(key) ? (Busy(state), None) : (state, None);
     }
 
-    private static bool IsJobKey(KeyInput key) => key.Code == KeyCode.Character && "rspmtMT".Contains(key.Character, StringComparison.Ordinal);
+    private static bool IsJobKey(KeyInput key) => key.Code == KeyCode.Character && "rspPmtMT".Contains(key.Character, StringComparison.Ordinal);
 
     private static TuiState Busy(TuiState state) =>
         state with { Banner = new Banner($"Wait for the {state.Running?.Name ?? "job"} to finish, or press Esc to cancel it.", Role.Muted) };
@@ -188,6 +189,7 @@ public static class TuiUpdate
             'r' => StartRescan(state),
             's' => StartSync(state),
             'p' => (OpenPush(state), None),
+            'P' => (OpenPublish(state), None),
             'c' => (state with { Screen = Screen.Conflicts, ConflictIndex = 0, Banner = null }, None),
             'f' => (WithFilter(state, (ListFilter)(((int)state.Filter + 1) % 6)), None),
             'F' => (WithFilter(state, (ListFilter)(((int)state.Filter + 5) % 6)), None),
@@ -270,6 +272,48 @@ public static class TuiUpdate
             Banner = null,
         };
     }
+
+    /// <summary>
+    /// <c>P</c>: publish what the share holds now. Its files are the share's, not this folder's:
+    /// changes here that aren't synced aren't in it, and the dialog says how many.
+    /// </summary>
+    private static TuiState OpenPublish(TuiState state)
+    {
+        if (state.IsBusy)
+        {
+            return Busy(state);
+        }
+
+        if (state.Problem is { } problem)
+        {
+            return state with { Banner = new Banner(problem.Description, Role.Conflict) };
+        }
+
+        if (state.Status is not { } status)
+        {
+            return state;
+        }
+
+        if (status.IsShareEmpty)
+        {
+            return state with { Banner = new Banner("The share is empty, so there is nothing to publish. Press s to upload this folder first.", Role.Muted) };
+        }
+
+        int files = status.Entries.Count(entry => !entry.IsFolder && IsInShare(entry));
+        int unsynced = status.Entries.Count(entry => entry.IsUpload || entry.Status is FileStatus.DeletedHere or FileStatus.Conflict);
+        // The folder's own name, as publish's default title; either separator (the path is this OS's).
+        string path = state.Options.FolderPath.TrimEnd('/', '\\');
+        string folder = path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+        return state with
+        {
+            Dialog = new PublishDialog(status.HeadRevision.Value, files, unsynced, string.Empty, folder.Length > 0 ? folder : "Shared files"),
+            Banner = null,
+        };
+    }
+
+    /// <summary>The share's HEAD has it (as far as the status tells): what a publication copies.</summary>
+    private static bool IsInShare(FolderEntry entry) =>
+        entry.Status is FileStatus.Synced or FileStatus.ChangedHere or FileStatus.DeletedHere or FileStatus.NewInShare or FileStatus.ChangedInShare or FileStatus.Conflict;
 
     private static TuiState OnSearchKey(TuiState state, KeyInput key) => key.Code switch
     {
@@ -362,6 +406,7 @@ public static class TuiUpdate
     private static (TuiState, ImmutableArray<Effect>) OnDialogKey(TuiState state, KeyInput key) => state.Dialog switch
     {
         PushDialog push => OnPushKey(state, push, key),
+        PublishDialog publish => OnPublishKey(state, publish, key),
         ConfirmDialog confirm => OnConfirmKey(state, confirm, key),
         _ => key.Code == KeyCode.Escape || key.Is('?') || key.Is('q') ? (state with { Dialog = null }, None) : (state, None),
     };
@@ -389,6 +434,24 @@ public static class TuiUpdate
                 return (state with { Dialog = push with { Create = !push.Create } }, None);
             case KeyCode.Character when push.Focus == PushField.Share && !char.IsControl(key.Character):
                 return (WithShare(state, push, push.Share + key.Character), None);
+            default:
+                return (state, None);
+        }
+    }
+
+    private static (TuiState, ImmutableArray<Effect>) OnPublishKey(TuiState state, PublishDialog publish, KeyInput key)
+    {
+        switch (key.Code)
+        {
+            case KeyCode.Escape:
+                return (state with { Dialog = null }, None);
+            case KeyCode.Enter:
+                string? title = publish.Title.Trim().Length > 0 ? publish.Title.Trim() : null;
+                return (state with { Dialog = null, Running = SessionJob.Publish }, [new StartPublish(title)]);
+            case KeyCode.Backspace:
+                return (state with { Dialog = publish with { Title = DropLast(publish.Title) } }, None);
+            case KeyCode.Character when !char.IsControl(key.Character) && publish.Title.Length < PublishDialog.MaxTitleLength:
+                return (state with { Dialog = publish with { Title = publish.Title + key.Character } }, None);
             default:
                 return (state, None);
         }
@@ -483,6 +546,12 @@ public static class TuiUpdate
                 bool folder = items.Length != 1 || items[0].Path != job.PushPath;
                 title = $"Pushing {job.PushPath}{(folder ? "/" : string.Empty)} to {job.PushShare}";
                 break;
+            case JobKind.Publish:
+                items = [.. entries
+                    .Where(entry => !entry.IsFolder && IsInShare(entry))
+                    .Select(entry => new JobItem(entry.Path, TransferDirection.Upload, "publish", entry.Size ?? 0, ItemState.Waiting))];
+                title = $"Publishing {state.Status?.ShareLabel ?? "the share"}, revision {state.Status?.HeadRevision.Value}";
+                break;
             case JobKind.Resolve:
                 items = [.. entries.Where(entry => entry.Status == FileStatus.Conflict).Select(entry => new JobItem(entry.Path, null, "conflict", entry.Size ?? 0, ItemState.Waiting))];
                 title = "Resolving conflicts";
@@ -537,6 +606,11 @@ public static class TuiUpdate
             return Pushed(done, finished.Job, push);
         }
 
+        if (result.Publish is { } publish)
+        {
+            return Published(done, publish);
+        }
+
         return done;
     }
 
@@ -589,6 +663,36 @@ public static class TuiUpdate
         foreach (SkippedPath skip in report.Skipped.Take(20))
         {
             next = Note(next, $"Not pushed {skip.Path}: {skip.Detail}", Role.Muted);
+        }
+
+        foreach (string warning in report.Warnings)
+        {
+            next = Note(next, warning, Role.Conflict);
+        }
+
+        return next;
+    }
+
+    /// <summary>The link, in a dialog to copy it from, and in the activity list (which keeps it after the dialog closes).</summary>
+    private static TuiState Published(TuiState state, PublishReport report)
+    {
+        string what = string.Create(CultureInfo.InvariantCulture, $"revision {report.Revision}, {Count(report.Files, "file")} ({Text.Bytes(report.Bytes)})");
+        TuiState next = state with
+        {
+            Dialog = new PublishedDialog(report),
+            Banner = report.Verified
+                ? new Banner($"{state.Options.Symbols.Done} Published {report.Title}: {report.Url.AbsoluteUri}", Role.Ok)
+                : new Banner($"Published, but the link couldn't be opened from outside. Check MYSYNC_PUBLISH_BASE_URL: {report.Url.AbsoluteUri}", Role.Here),
+        };
+        next = Note(next, $"Published {report.Title} ({what}): {report.Url.AbsoluteUri}", report.Verified ? Role.Ok : Role.Here);
+        if (!report.Verified && report.VerificationDetail is { } detail)
+        {
+            next = Note(next, detail, Role.Conflict);
+        }
+
+        foreach (Domain.Publishing.UnpublishablePath skip in report.Skipped.Take(20))
+        {
+            next = Note(next, $"Not published {skip.Path.Value}: {skip.Reason}", Role.Muted);
         }
 
         foreach (string warning in report.Warnings)
@@ -660,7 +764,15 @@ public static class TuiUpdate
         }
 
         int index = job.Items.IndexOf(job.Items.FirstOrDefault(item => item.Path == path)!);
-        return index < 0 ? state : state with { Job = job with { Items = job.Items.SetItem(index, job.Items[index] with { State = itemState }) } };
+        if (index < 0)
+        {
+            // A publication copies the share's files, which the status may not list (ignored here, say): shown as they come.
+            return job.Job.Kind == JobKind.Publish
+                ? state with { Job = job with { Items = job.Items.Add(new JobItem(path, TransferDirection.Upload, "publish", 0, itemState)) } }
+                : state;
+        }
+
+        return state with { Job = job with { Items = job.Items.SetItem(index, job.Items[index] with { State = itemState }) } };
     }
 
     // ----- the diff -----

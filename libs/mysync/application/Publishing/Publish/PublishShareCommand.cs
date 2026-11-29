@@ -30,7 +30,12 @@ namespace MySync.Application.Publishing.Publish;
 /// </summary>
 /// <param name="Revision">A revision from the share's history; <c>null</c> for HEAD.</param>
 /// <param name="Title">Shown on the page; <c>null</c> for this folder's name.</param>
-public sealed record PublishShareCommand(ShareReference? Share = null, long? Revision = null, string? Title = null, int? Parallelism = null)
+/// <param name="Progress">
+/// Optional (<c>mysync tui</c>): <see cref="SyncPhase.Uploading"/> and one planned upload of every
+/// file, each file's start and its size once copied, then <see cref="SyncPhase.Committing"/> while
+/// the page goes up. A server-side copy reports a file's bytes when it is done.
+/// </param>
+public sealed record PublishShareCommand(ShareReference? Share = null, long? Revision = null, string? Title = null, int? Parallelism = null, ISyncProgressReporter? Progress = null)
     : ICommand<PublishReport>;
 
 /// <summary>
@@ -183,7 +188,7 @@ internal sealed class PublishShareCommandHandler(
         Result<ImmutableDictionary<CopyMethod, int>> uploaded;
         try
         {
-            uploaded = await UploadAsync(shareId, layout, data, folderUrl, command.Parallelism ?? options.MaxParallelism, cancellationToken);
+            uploaded = await UploadAsync(shareId, layout, data, folderUrl, command.Parallelism ?? options.MaxParallelism, command.Progress ?? NullSyncProgressReporter.Instance, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -270,7 +275,7 @@ internal sealed class PublishShareCommandHandler(
     }
 
     private async Task<Result<ImmutableDictionary<CopyMethod, int>>> UploadAsync(
-        ShareId shareId, PublicationLayout layout, SiteData data, Uri folderUrl, int parallelism, CancellationToken cancellationToken)
+        ShareId shareId, PublicationLayout layout, SiteData data, Uri folderUrl, int parallelism, ISyncProgressReporter progress, CancellationToken cancellationToken)
     {
         // 2. The website root, once per account; an existing file is left alone.
         foreach (SiteAsset asset in assets.RootAssets)
@@ -283,11 +288,13 @@ internal sealed class PublishShareCommandHandler(
         }
 
         // 3-4. Every file, server-side where possible, with its headers.
-        Result<ImmutableDictionary<CopyMethod, int>> copied = await CopyFilesAsync(shareId, layout, data, parallelism, cancellationToken);
+        Result<ImmutableDictionary<CopyMethod, int>> copied = await CopyFilesAsync(shareId, layout, data, parallelism, progress, cancellationToken);
         if (copied.IsFailure)
         {
             return copied;
         }
+
+        progress.PhaseStarted(SyncPhase.Committing);
 
         // 5. The page's assets, except index.html.
         foreach (SiteAsset asset in assets.PublicationAssets.Where(asset => asset.Path != PublicationLayout.IndexDocument))
@@ -339,7 +346,7 @@ internal sealed class PublishShareCommandHandler(
     }
 
     private async Task<Result<ImmutableDictionary<CopyMethod, int>>> CopyFilesAsync(
-        ShareId shareId, PublicationLayout layout, SiteData data, int parallelism, CancellationToken cancellationToken)
+        ShareId shareId, PublicationLayout layout, SiteData data, int parallelism, ISyncProgressReporter progress, CancellationToken cancellationToken)
     {
         // How each object is stored (raw or gzip, and its stored length), from one listing: no downloads.
         Dictionary<ContentHash, StoredObjectInfo> stored = [];
@@ -353,6 +360,10 @@ internal sealed class PublishShareCommandHandler(
             stored[item.Value.Hash] = item.Value;
         }
 
+        List<SiteDataFile> files = [.. data.Entries.OfType<SiteDataFile>()];
+        progress.PhaseStarted(SyncPhase.Uploading);
+        progress.TransfersPlanned(TransferDirection.Upload, files.Count, files.Sum(file => file.Size));
+
         ConcurrentDictionary<CopyMethod, int> counts = new();
         Error? first = null;
         Lock gate = new();
@@ -361,16 +372,19 @@ internal sealed class PublishShareCommandHandler(
         try
         {
             await Parallel.ForEachAsync(
-                data.Entries.OfType<SiteDataFile>(),
+                files,
                 new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = stop.Token },
                 async (file, token) =>
                 {
+                    progress.FileStarted(TransferDirection.Upload, file.Path);
                     Result<CopyMethod> copied = stored.TryGetValue(file.Sha256, out StoredObjectInfo? info)
                         ? await CopyFileAsync(shareId, layout, file, info, token)
                         : Result.Failure<CopyMethod>(StorageErrors.NotFound(Domain.Storage.ShareLayout.For(shareId).ObjectBlob(file.Sha256)));
                     if (copied.IsSuccess)
                     {
                         counts.AddOrUpdate(copied.Value, 1, (_, count) => count + 1);
+                        progress.BytesTransferred(TransferDirection.Upload, file.Size);
+                        progress.FileTransferred(TransferDirection.Upload, file.Path);
                         return;
                     }
 

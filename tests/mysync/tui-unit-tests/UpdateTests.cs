@@ -404,4 +404,108 @@ public class UpdateTests
             new Dictionary<SharePath, Domain.Manifests.ManifestEntry>(),
             System.Collections.Immutable.ImmutableSortedDictionary.Create<SharePath, Domain.Manifests.ManifestEntry>(SharePath.OrdinalComparer),
             MergeOptions.Default));
+
+    [Fact]
+    public void Publish_Should_OpenADialog_SayingItIsPublic_AndWhatIsntSyncedYet()
+    {
+        (TuiState state, ImmutableArray<Effect> effects) = Press(MainScreen(), KeyInput.Of('P'));
+
+        effects.ShouldBeEmpty();
+        PublishDialog dialog = state.Dialog.ShouldBeOfType<PublishDialog>();
+        (dialog.Revision, dialog.Files, dialog.Unsynced, dialog.Title, dialog.DefaultTitle).ShouldBe((42L, 9, 4, string.Empty, "config"));
+    }
+
+    [Fact]
+    public void ThePublishDialog_Should_PublishWithTheDefaultTitle_OrTheOneTyped_AndEscCancels()
+    {
+        TuiState open = Press(MainScreen(), KeyInput.Of('P')).State;
+
+        (TuiState defaulted, ImmutableArray<Effect> plain) = Press(open, Key(KeyCode.Enter));
+        plain.ShouldBe([new StartPublish(null)]);
+        defaulted.Dialog.ShouldBeNull();
+        defaulted.Running.ShouldBe(SessionJob.Publish);
+
+        TuiState typed = Type(open, "Q3 reportsx").State;
+        typed = Press(typed, Key(KeyCode.Backspace)).State;
+        Press(typed, Key(KeyCode.Enter)).Effects.ShouldBe([new StartPublish("Q3 reports")]);
+        Press(Type(open, "   ").State, Key(KeyCode.Enter)).Effects.ShouldBe([new StartPublish(null)]);
+
+        (TuiState cancelled, ImmutableArray<Effect> none) = Press(typed, Key(KeyCode.Escape));
+        none.ShouldBeEmpty();
+        cancelled.Dialog.ShouldBeNull();
+        cancelled.Running.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ATitle_Should_StopAtTheLongestOneAPublicationTakes()
+    {
+        TuiState state = Type(Press(MainScreen(), KeyInput.Of('P')).State, new string('a', PublishDialog.MaxTitleLength + 5)).State;
+
+        state.Dialog.ShouldBeOfType<PublishDialog>().Title.Length.ShouldBe(PublishDialog.MaxTitleLength);
+    }
+
+    [Fact]
+    public void Publish_OfAnEmptyShare_WhileBusy_OrAfterAFailedRescan_Should_SaySo_AndOpenNothing()
+    {
+        TuiState empty = Press(MainScreen(status: StatusOf([Entry("a.txt", FileStatus.NewHere)], 0)), KeyInput.Of('P')).State;
+        empty.Dialog.ShouldBeNull();
+        empty.Banner!.Text.ShouldContain("nothing to publish");
+
+        TuiState busy = Press(Syncing(), KeyInput.Of('P')).State;
+        busy.Dialog.ShouldBeNull();
+        busy.Banner!.Text.ShouldStartWith("Wait for the sync to finish");
+
+        TuiState failed = Apply(Apply(MainScreen(), new SessionMsg(new JobStarted(SessionJob.Rescan))), new SessionMsg(new JobFailed(SessionJob.Rescan, StorageErrors.Unreachable)));
+        Press(failed, KeyInput.Of('P')).State.Dialog.ShouldBeNull();
+    }
+
+    [Fact]
+    public void APublishInProgress_Should_ShowTheFilesBeingCopied_IncludingOnesTheStatusDidntList()
+    {
+        TuiState state = Publishing();
+
+        JobView job = state.Job.ShouldNotBeNull();
+        job.Title.ShouldBe("Publishing app-config, revision 42");
+        job.Upload!.FilesDone.ShouldBe(1);
+        job.Items.Single(item => item.Path == "README.md").State.ShouldBe(ItemState.Done);
+        job.Items.ShouldNotContain(item => item.Path == "deploy/notes.md"); // only here: not in the share
+
+        state = Apply(state, new SessionMsg(new FileStarted(TransferDirection.Upload, SharePath.Create("cache/build.tmp").Value)));
+        state.Job!.Items.Single(item => item.Path == "cache/build.tmp").State.ShouldBe(ItemState.Active);
+    }
+
+    [Fact]
+    public void AFinishedPublish_Should_ShowTheLink_InADialogABannerAndTheActivityList()
+    {
+        TuiState state = Apply(Publishing(), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication()))));
+
+        state.Job.ShouldBeNull();
+        state.Running.ShouldBeNull();
+        state.Dialog.ShouldBeOfType<PublishedDialog>().Report.PublishId.ShouldBe(PublishId);
+        state.Banner!.Role.ShouldBe(Role.Ok);
+        state.Banner.Text.ShouldContain("https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/");
+        state.Activity[0].Text.ShouldBe("Published app-config (revision 42, 4 files (12.0 KB)): https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/");
+
+        Press(state, Key(KeyCode.Escape)).State.Dialog.ShouldBeNull();
+    }
+
+    [Fact]
+    public void APublicationNobodyCouldOpen_Should_SayToCheckTheBaseUrl()
+    {
+        TuiState state = Apply(Publishing(), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication(verified: false)))));
+
+        state.Banner!.Role.ShouldBe(Role.Here);
+        state.Banner.Text.ShouldContain("MYSYNC_PUBLISH_BASE_URL");
+        state.Activity.ShouldContain(line => line.Text == "404 Not Found");
+    }
+
+    [Fact]
+    public void AFailedPublish_Should_ShowWhy()
+    {
+        TuiState state = Apply(Publishing(), new SessionMsg(new JobFailed(SessionJob.Publish, MySync.Domain.Configuration.ConfigurationErrors.Missing("MYSYNC_PUBLISH_BASE_URL"))));
+
+        state.Job.ShouldBeNull();
+        state.Banner!.Text.ShouldContain("MYSYNC_PUBLISH_BASE_URL");
+        state.Activity[0].Text.ShouldStartWith("Publish failed:");
+    }
 }

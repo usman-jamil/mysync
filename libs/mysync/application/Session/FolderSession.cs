@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Conflicts.Resolve;
+using MySync.Application.Publishing.Publish;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Paths;
@@ -47,6 +48,12 @@ public interface IFolderSession : IAsyncDisposable
     /// with push's defaults. No rescan follows: a push changes nothing here.
     /// </summary>
     Result Push(string path, string share, bool create);
+
+    /// <summary>
+    /// <c>publish</c> of this folder's share at HEAD (the last synced state): a public, read-only copy
+    /// anyone with the link can open. <paramref name="title"/> <c>null</c> for the default. No rescan follows.
+    /// </summary>
+    Result Publish(string? title);
 
     /// <summary>The <c>diff</c> of one path (read-only; allowed while a job runs).</summary>
     Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken);
@@ -163,6 +170,16 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
             },
             rescanAfter: false);
     }
+
+    public Result Publish(string? title) => Start(
+        SessionJob.Publish,
+        async (progress, ct) =>
+        {
+            Result<PublishReport> published = await SendAsync<PublishShareCommand, PublishReport>(
+                new PublishShareCommand(Title: string.IsNullOrWhiteSpace(title) ? null : title.Trim(), Progress: progress), ct);
+            return published.IsSuccess ? new JobResult(Publish: published.Value) : Result.Failure<JobResult>(published.Error);
+        },
+        rescanAfter: false);
 
     public async Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken)
     {

@@ -1,9 +1,12 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using MySync.Application.Abstractions.Progress;
+using MySync.Application.Abstractions.Publishing;
+using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Domain.Manifests;
 using MySync.Domain.Paths;
+using MySync.Domain.Publishing;
 using MySync.Domain.Shares;
 using MySync.Domain.State;
 using MySync.Domain.Sync;
@@ -124,6 +127,41 @@ internal static class Fixtures
         Press(state, [.. text.Select(KeyInput.Of)]);
 
     public static KeyInput Key(KeyCode code, bool shift = false) => KeyInput.Of(code, shift);
+
+    public static readonly PublishId PublishId = PublishId.TryParse("4fQ9xK2mT7bV1nR8sL3pZa", out PublishId? publishId) ? publishId! : throw new InvalidOperationException();
+
+    /// <summary>What a finished publish of the main screen's share reports.</summary>
+    public static PublishReport Publication(bool verified = true) => new(
+        ShareId,
+        PublishId,
+        new Uri($"https://teampublish.z13.web.core.windows.net/p/{PublishId.Value}/"),
+        new Uri($"https://teampublish.z13.web.core.windows.net/p/{PublishId.Value}/"),
+        Rev42,
+        "app-config",
+        4,
+        12_288,
+        ImmutableDictionary<CopyMethod, int>.Empty.Add(CopyMethod.PutBlobFromUrl, 4),
+        verified,
+        verified ? null : "404 Not Found",
+        [],
+        []);
+
+    /// <summary>A publish in progress: the files being copied.</summary>
+    public static TuiState Publishing(int width = 100, int height = 30, bool ascii = false)
+    {
+        TuiState state = MainScreen(width, height, ascii);
+        SessionEvent[] events =
+        [
+            new JobStarted(SessionJob.Publish),
+            new PhaseStarted(SyncPhase.Uploading),
+            new TransfersPlanned(TransferDirection.Upload, 4, 12_288),
+            new FileStarted(TransferDirection.Upload, SharePath.Create("README.md").Value),
+            new TransferProgress(TransferDirection.Upload, 1024, 0),
+            new FileFinished(TransferDirection.Upload, SharePath.Create("README.md").Value),
+            new FileStarted(TransferDirection.Upload, SharePath.Create("config/app.staging.yml").Value),
+        ];
+        return events.Aggregate(state, (current, e) => Apply(current, new SessionMsg(e)));
+    }
 
     /// <summary>A sync in progress: planned both ways, part uploaded, one download running.</summary>
     public static TuiState Syncing(int width = 100, int height = 30, bool ascii = false)

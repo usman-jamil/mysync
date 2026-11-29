@@ -1,5 +1,6 @@
 using System.Globalization;
 using MySync.Application.Abstractions.Progress;
+using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Domain.Manifests;
 using MySync.Domain.Sync;
@@ -18,6 +19,8 @@ public static class Screens
     private const int SizeWidth = 8;
     private const int DetailsWidth = 24;
     private const int DialogWidth = 64;
+
+    private const int WideDialogWidth = 96;
     private const int FieldWidth = 40;
 
     public static Frame Render(TuiState state)
@@ -91,6 +94,7 @@ public static class Screens
             JobKind.Sync => "syncing…",
             JobKind.Resolve => "resolving…",
             JobKind.Push => "pushing…",
+            JobKind.Publish => "publishing…",
             _ => state.ScannedAt is { } at ? $"scanned {Rendering.Text.Ago(at, state.Now)}" : string.Empty,
         };
         int rightWidth = Rendering.Text.Width(right);
@@ -147,9 +151,10 @@ public static class Screens
             ("r", "Rescan"),
             ("s", pending > 0 ? $"Sync {Update.TuiUpdate.Count(pending, "change")}" : "Sync"),
             ("p", "Push"),
+            ("P", "Publish"),
             ("c", "Conflicts"),
-            ("f", "Filter"),
             ("q", "Quit"),
+            ("f", "Filter"), // dropped first when the bar is too narrow; ? lists it
         ]);
     }
 
@@ -407,7 +412,7 @@ public static class Screens
         Symbols symbols = state.Options.Symbols;
         int x = 2;
         x += frame.Put(x, 3, job.Title, new Style(Role.Text, Bold: true));
-        frame.Put(x + 3, 3, Step(job.Phase), new Style(Role.Muted));
+        frame.Put(x + 3, 3, job.Job.Kind == JobKind.Publish ? PublishStep(job.Phase) : Step(job.Phase), new Style(Role.Muted));
 
         int y = 5;
         if (job.Upload is { } upload && (upload.Files > 0 || upload.Bytes > 0))
@@ -461,6 +466,13 @@ public static class Screens
         _ => "starting…",
     };
 
+    private static string PublishStep(SyncPhase? phase) => phase switch
+    {
+        SyncPhase.Uploading => "step 1 of 2: copying the files",
+        SyncPhase.Committing => "step 2 of 2: putting the page up",
+        _ => "checking the publishing account…",
+    };
+
     private static void Bar(Frame frame, TuiState state, int y, string label, Role role, DirectionProgress progress)
     {
         Symbols symbols = state.Options.Symbols;
@@ -483,10 +495,10 @@ public static class Screens
     private static (string Text, Role Role, string Detail) ItemText(JobItem item, Symbols symbols) => (item.State, item.Direction) switch
     {
         (ItemState.Conflict, _) => ($"{symbols.Conflict} conflict", Role.Conflict, "left as it is"),
-        (ItemState.Done, TransferDirection.Upload) => ($"{symbols.Done} {(item.Action == "push" ? "pushed" : "uploaded")}", Role.Ok, string.Empty),
+        (ItemState.Done, TransferDirection.Upload) => ($"{symbols.Done} {item.Action switch { "push" => "pushed", "publish" => "published", _ => "uploaded" }}", Role.Ok, string.Empty),
         (ItemState.Done, TransferDirection.Download) => ($"{symbols.Done} downloaded", Role.Ok, string.Empty),
         (ItemState.Done, _) => ($"{symbols.Done} done", Role.Ok, string.Empty),
-        (ItemState.Active, TransferDirection.Upload) => ($"{symbols.Up} {(item.Action == "push" ? "pushing" : "uploading")}", Role.Here, string.Empty),
+        (ItemState.Active, TransferDirection.Upload) => ($"{symbols.Up} {item.Action switch { "push" => "pushing", "publish" => "copying", _ => "uploading" }}", Role.Here, string.Empty),
         (ItemState.Active, TransferDirection.Download) => ($"{symbols.Down} downloading", Role.Share, string.Empty),
         _ => ($"{symbols.Waiting} waiting", Role.Muted, item.Action),
     };
@@ -636,17 +648,20 @@ public static class Screens
 
     private static void DialogBox(Frame frame, TuiState state, Dialog dialog)
     {
+        // A publication's link and commands are for copying: as wide as the window allows, so they don't break.
+        int width = dialog is PublishedDialog ? Math.Min(WideDialogWidth, state.Width - 4) : Math.Min(DialogWidth, state.Width - 4);
         List<DialogLine> lines = dialog switch
         {
             PushDialog push => PushLines(state, push),
+            PublishDialog publish => PublishLines(state, publish),
+            PublishedDialog published => PublishedLines(published, width - 4),
             ConfirmDialog confirm => ConfirmLines(confirm),
             _ => HelpLines(state),
         };
 
         Symbols symbols = state.Options.Symbols;
-        int width = Math.Min(DialogWidth, state.Width - 4);
         int x = (state.Width - width) / 2;
-        int y = 3;
+        int y = Math.Clamp(state.Height - 1 - (lines.Count + 2), 1, 3); // row 3, or higher for a tall one
         int height = Math.Min(lines.Count + 2, state.Height - y - 1);
         Style border = new(Role.Muted, Role.DialogBg);
         frame.Fill(x, y, width, height, new Style(Role.Text, Role.DialogBg));
@@ -707,6 +722,75 @@ public static class Screens
         return lines;
     }
 
+    private static List<DialogLine> PublishLines(TuiState state, PublishDialog publish)
+    {
+        string share = state.Status?.ShareLabel ?? "this share";
+        List<DialogLine> lines =
+        [
+            new(new DialogPart("Publish a public copy", Bold: true)),
+            DialogLine.Blank,
+            new(new DialogPart("Share  ", Role.Muted), new DialogPart(share, Bold: true), new DialogPart(string.Create(CultureInfo.InvariantCulture, $"  revision {publish.Revision} {state.Options.Symbols.Dot} {Update.TuiUpdate.Count(publish.Files, "file")}"), Role.Muted)),
+            DialogLine.Blank,
+        ];
+        lines.AddRange(Wrap("Anyone with the link can browse and download every file of this revision. The link is its only secret, and it stays up until it is unpublished (mysync unpublish).", DialogWidth - 6)
+            .Select(text => new DialogLine(new DialogPart(text, Role.Here))));
+        if (publish.Unsynced > 0)
+        {
+            lines.Add(DialogLine.Blank);
+            lines.AddRange(Wrap($"{Update.TuiUpdate.Count(publish.Unsynced, "change")} here {(publish.Unsynced == 1 ? "isn't" : "aren't")} synced and won't be in it: it is the share as it is now. Esc, then s, to sync first.", DialogWidth - 6)
+                .Select(text => new DialogLine(new DialogPart(text, Role.Muted))));
+        }
+
+        lines.Add(DialogLine.Blank);
+        lines.Add(new DialogLine(new DialogPart("Title on the page", Role.Muted)));
+        // Empty: the default shows in grey, and the cursor waits at the start of the field.
+        lines.Add(publish.Title.Length == 0
+            ? new DialogLine(new DialogPart(" "), new DialogPart(string.Empty, Bg: Role.FieldBg, Cursor: true), new DialogPart(publish.DefaultTitle, Role.Muted, Bg: Role.FieldBg, Width: FieldWidth))
+            : new DialogLine(new DialogPart(" "), new DialogPart(publish.Title, Role.Text, Bold: true, Role.FieldBg, FieldWidth, Cursor: true)));
+        lines.Add(DialogLine.Blank);
+        lines.Add(Keys(("Enter", "Publish"), ("Esc", "Cancel")));
+        return lines;
+    }
+
+    private static List<DialogLine> PublishedLines(PublishedDialog published, int width)
+    {
+        PublishReport report = published.Report;
+        List<DialogLine> lines =
+        [
+            new(new DialogPart(report.Verified ? $"Published {report.Title}" : $"Published {report.Title}, but not seen from outside", Bold: true)),
+            new(new DialogPart(string.Create(CultureInfo.InvariantCulture, $"revision {report.Revision} · {Update.TuiUpdate.Count(report.Files, "file")} ({Rendering.Text.Bytes(report.Bytes)})"), Role.Muted)),
+            DialogLine.Blank,
+            new(new DialogPart("Link", Role.Muted)),
+        ];
+        lines.AddRange(Chunks(report.Url.AbsoluteUri, width).Select(part => new DialogLine(new DialogPart(part, Role.Share, Bold: true))));
+        if (!report.Verified)
+        {
+            lines.Add(DialogLine.Blank);
+            lines.AddRange(Wrap($"It is up, but opening it anonymously failed{(report.VerificationDetail is { } detail ? $" ({detail})" : string.Empty)}. MYSYNC_PUBLISH_BASE_URL may not be this account's public address.", width)
+                .Select(text => new DialogLine(new DialogPart(text, Role.Conflict))));
+        }
+
+        lines.Add(DialogLine.Blank);
+        lines.Add(new DialogLine(new DialogPart("Download everything (macOS, Linux; Windows)", Role.Muted)));
+        lines.AddRange(Chunks(report.ShellCommand, width).Select(part => new DialogLine(new DialogPart(part))));
+        lines.AddRange(Chunks(report.PowerShellCommand, width).Select(part => new DialogLine(new DialogPart(part))));
+        lines.Add(DialogLine.Blank);
+        lines.AddRange(Wrap($"The link is also in the activity list. Take it down with: mysync unpublish {report.PublishId.Value}", width)
+            .Select(text => new DialogLine(new DialogPart(text, Role.Muted))));
+        lines.Add(DialogLine.Blank);
+        lines.Add(Keys(("Esc", "Close")));
+        return lines;
+    }
+
+    /// <summary>A link or command cut every <paramref name="width"/> cells: there are no spaces to wrap at.</summary>
+    private static IEnumerable<string> Chunks(string text, int width)
+    {
+        for (int i = 0; i < text.Length; i += width)
+        {
+            yield return text.Substring(i, Math.Min(width, text.Length - i));
+        }
+    }
+
     private static List<DialogLine> ConfirmLines(ConfirmDialog confirm)
     {
         List<DialogLine> lines = [new(new DialogPart(confirm.Title, Bold: true)), DialogLine.Blank];
@@ -731,6 +815,7 @@ public static class Screens
             ("r", "rescan this folder"),
             ("s", "sync with the share"),
             ("p", "push the highlighted item to another share"),
+            ("P", "publish a public, read-only copy"),
             ("c", "conflicts: m / t keep mine / theirs, d diff"),
             ("f F  1-6", "next / previous filter, or pick one"),
             ("/", "search by name"),

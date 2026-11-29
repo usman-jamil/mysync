@@ -1,12 +1,13 @@
 using System.Collections.Immutable;
 using MySync.Application.Abstractions.Progress;
+using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Tui.Rendering;
 using SharedKernel;
 
 namespace MySync.Tui.State;
 
-/// <summary>Which screen is showing (a running sync, resolve or push shows the progress view on top of Main).</summary>
+/// <summary>Which screen is showing (a running sync, resolve, push or publish shows the progress view on top of Main).</summary>
 public enum Screen
 {
     Main = 0,
@@ -108,7 +109,7 @@ public enum ItemState
 }
 
 /// <summary>One item of a running job, for its list.</summary>
-/// <param name="Action">What happens to it: <c>upload</c>, <c>download</c>, <c>delete here</c>, <c>delete in share</c>, <c>conflict</c>, <c>push</c>.</param>
+/// <param name="Action">What happens to it: <c>upload</c>, <c>download</c>, <c>delete here</c>, <c>delete in share</c>, <c>conflict</c>, <c>push</c>, <c>publish</c>.</param>
 public sealed record JobItem(string Path, TransferDirection? Direction, string Action, long Size, ItemState State);
 
 /// <param name="Current">The file transferring now (the last one started).</param>
@@ -130,7 +131,7 @@ public sealed record DirectionProgress(int Files, long Bytes, int FilesDone, lon
     }
 }
 
-/// <summary>A running sync, resolve or push: what the progress view shows.</summary>
+/// <summary>A running sync, resolve, push or publish: what the progress view shows.</summary>
 public sealed record JobView(
     SessionJob Job,
     string Title,
@@ -151,6 +152,22 @@ public enum PushField
 /// <param name="ItemPath">Relative to the folder; a folder ends without <c>/</c>.</param>
 /// <param name="Error">Why Enter does nothing now; <c>null</c> when the name is fine (or empty).</param>
 public sealed record PushDialog(string ItemPath, bool ItemIsFolder, int Files, long Bytes, string Share, bool Create, PushField Focus, string? Error) : Dialog;
+
+/// <summary>
+/// <c>P</c>: publish the share as it is in the share now (HEAD, the last synced state). Enter publishes;
+/// the dialog says it's public, and what isn't in it yet.
+/// </summary>
+/// <param name="Files">Files in the share's HEAD.</param>
+/// <param name="Unsynced">Changes here that a sync hasn't sent yet: they won't be in the publication.</param>
+/// <param name="Title">As typed; empty for the default (the folder's name).</param>
+public sealed record PublishDialog(long Revision, int Files, int Unsynced, string Title, string DefaultTitle) : Dialog
+{
+    /// <summary>The longest title a publication takes (the command's limit).</summary>
+    public const int MaxTitleLength = 200;
+}
+
+/// <summary>A publication is up: its link and download commands, to copy. Esc closes.</summary>
+public sealed record PublishedDialog(PublishReport Report) : Dialog;
 
 public enum ConfirmKind
 {

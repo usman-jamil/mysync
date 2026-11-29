@@ -88,6 +88,34 @@ public class RuntimeTests
     }
 
     [Fact]
+    public async Task Publish_Should_PutTheSharesLastSyncedStateUp_AndShowTheLink()
+    {
+        (TuiWorld world, _, TuiMachine b, ShareId shareId) = await Setup();
+        ScriptedTerminal terminal = new ScriptedTerminal()
+            .WaitFor("scanned")
+            .Press('P')
+            .WaitFor("Publish a public copy")
+            .WaitFor("aren't synced") // B's edit and new file aren't in the share yet
+            .Type("App config")
+            .Press(KeyCode.Enter)
+            .WaitFor("Published App config")
+            .WaitFor("mysync unpublish")
+            .Press(KeyCode.Escape)
+            .WaitFor("Published App config: https://")
+            .Press('q');
+
+        int exit = await b.Runtime(terminal).RunAsync(Ct);
+
+        exit.ShouldBe(0);
+        Domain.Publishing.Publication publication = (await world.Store.GetPublicationsAsync(shareId, Ct)).Value!.Registry.Publications.Single();
+        publication.Title.ShouldBe("App config");
+        publication.Status.ShouldBe(Domain.Publishing.PublicationStatus.Published);
+        publication.Revision.ShouldBe((await world.Store.GetManifestAsync(shareId, Ct)).Value!.Manifest.Revision);
+        terminal.Frames.ShouldContain(frame => frame.ToText().Contains(publication.Url, StringComparison.Ordinal));
+        b.Folder.ReadText("deploy/new-here.txt").ShouldBe("new"); // publishing changed nothing here
+    }
+
+    [Fact]
     public async Task CtrlC_DuringAJob_Should_CancelIt_AndASecondEndTheInterface_RestoringTheTerminal()
     {
         (TuiWorld world, _, TuiMachine b, _) = await Setup();

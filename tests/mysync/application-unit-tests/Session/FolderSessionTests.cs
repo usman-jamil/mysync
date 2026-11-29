@@ -228,6 +228,39 @@ public class FolderSessionTests
         (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(teamRevision);
     }
 
+    [Fact]
+    public async Task Publish_Should_PublishTheSharesHead_WithProgressPerFile_AndNoRescan()
+    {
+        (SyncWorld world, _, Machine b, ShareId shareId) = await Setup();
+        await RunAsync(b.Session, session => session.Rescan());
+
+        List<SessionEvent> events = await RunAsync(b.Session, session => session.Publish("Q3 reports"));
+
+        Jobs(events).ShouldBe(["started publish", "finished publish"]);
+        MySync.Application.Publishing.Publish.PublishReport report = events.OfType<JobFinished>().Single().Result.Publish!;
+        report.ShareId.ShouldBe(shareId);
+        report.Title.ShouldBe("Q3 reports");
+        report.Files.ShouldBe(2);
+        report.Revision.ShouldBe((await world.HeadAsync(shareId)).Revision);
+        events.OfType<PhaseStarted>().Select(phase => phase.Phase).ShouldBe([SyncPhase.Uploading, SyncPhase.Committing]);
+        events.OfType<TransfersPlanned>().Single().ShouldBe(new TransfersPlanned(TransferDirection.Upload, 2, 16));
+        events.OfType<FileFinished>().Select(file => file.Path.Value).Order(StringComparer.Ordinal).ShouldBe(["app.yml", "docs/readme.md"]);
+        events.OfType<TransferProgress>().Last().BytesDone.ShouldBe(16);
+        world.Publishing.BlobNames.ShouldContain(Domain.Publishing.PublicationLayout.For(report.PublishId).Index);
+    }
+
+    [Fact]
+    public async Task Publish_WithoutATitle_Should_UseTheDefault_AndAnInvalidOne_Should_Fail()
+    {
+        (_, _, Machine b, _) = await Setup();
+
+        List<SessionEvent> plain = await RunAsync(b.Session, session => session.Publish("   "));
+        plain.OfType<JobFinished>().Single().Result.Publish!.Title.ShouldBe("share");
+
+        List<SessionEvent> invalid = await RunAsync(b.Session, session => session.Publish(new string('x', 201)));
+        invalid.OfType<JobFailed>().Single().Error.ShouldBeOfType<SharedKernel.ValidationError>().Errors.Single().Code.ShouldBe("Publish.InvalidTitle");
+    }
+
     [Theory]
     [InlineData("team")]
     [InlineData("{id}")]

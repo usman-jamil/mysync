@@ -471,7 +471,7 @@ build/
 
 ## Using the terminal interface (`mysync tui`)
 
-`mysync tui` opens a full-screen interface for the folder you start it in: what every file's status is, and what the next sync would do with it. Sync with live progress bars, decide conflicts, and push one file or folder to another share, all from the keyboard. It works wherever mysync works, including over SSH and on Windows servers through Remote Desktop.
+`mysync tui` opens a full-screen interface for the folder you start it in: what every file's status is, and what the next sync would do with it. Sync with live progress bars, decide conflicts, push one file or folder to another share, and publish the share, all from the keyboard. It works wherever mysync works, including over SSH and on Windows servers through Remote Desktop.
 
 ```bash
 cd ~/work/app-config
@@ -497,12 +497,13 @@ mysync tui
 
 - **In a folder that's already a share,** it opens straight away and rescans once. Nothing else happens until you press a key: no background syncing, no watching.
 - **In a folder that isn't a share,** it stops (exit 4) and says to run `mysync init` (a new share: your files then show as "new here", and the first `s` uploads them) or `mysync clone <name>` (an existing one) first.
-- **Keys:** `↑` `↓` (or `k` `j`) move, `→` / `Enter` open a folder, `←` closes it; `r` rescans; `s` syncs; `p` pushes the highlighted file or folder to another share; `c` shows the conflicts (`m` keeps yours, `t` keeps theirs, `M` / `T` for all of them, `d` shows the diff); `f` / `1`–`6` filter the list; `/` searches; `?` lists every key; `Esc` goes back or cancels a running job; `q` quits. Ctrl+C cancels a running job (a second one quits).
+- **Keys:** `↑` `↓` (or `k` `j`) move, `→` / `Enter` open a folder, `←` closes it; `r` rescans; `s` syncs; `p` pushes the highlighted file or folder to another share; `P` publishes the share; `c` shows the conflicts (`m` keeps yours, `t` keeps theirs, `M` / `T` for all of them, `d` shows the diff); `f` / `1`–`6` filter the list; `/` searches; `?` lists every key; `Esc` goes back or cancels a running job; `q` quits. Ctrl+C cancels a running job (a second one quits).
 - **Conflicts** the rescan finds are decided after a sync has recorded them (the sync leaves them as they are), exactly as with `mysync resolve`.
 - **Push** (`p`) sends a copy of one item to another share, as `mysync push` does; nothing here or in this folder's share changes.
+- **Publish** (`P`) makes a public, read-only copy of the share as it is in the share now, as `mysync publish` does (see [Publishing](#publishing-a-share), with the same settings): type a title or keep the folder's name, then `Enter`. The dialog says how many changes here aren't synced yet (they won't be in it). When it's up, the link and the download commands are shown to copy, and the link stays in the activity list. To list or take down publications, use `mysync publications` and `mysync unpublish`.
 - **Window size:** at least 80 × 24. Below 100 columns the Details column is left out.
 - **`--ascii`** draws with plain ASCII symbols (it's automatic when the terminal's output isn't UTF-8); **`--no-color`** (or the `NO_COLOR` variable) drops colours: every status also has a word.
-- **Not in it, on purpose:** pull, publish, delete, rename, gc and compression settings (use the commands); choosing another folder or share; push filters; the mouse; watching the folder for changes. A CLI `mysync sync` in the same folder still works while it's open; only one `mysync tui` can run per folder (exit 6 otherwise). It needs a real terminal: in scripts, use `mysync sync` (exit 2 otherwise).
+- **Not in it, on purpose:** pull, listing or taking down publications, delete, rename, gc and compression settings (use the commands); choosing another folder or share; push filters; the mouse; watching the folder for changes. A CLI `mysync sync` in the same folder still works while it's open; only one `mysync tui` can run per folder (exit 6 otherwise). It needs a real terminal: in scripts, use `mysync sync` (exit 2 otherwise).
 
 ## Collecting from servers
 

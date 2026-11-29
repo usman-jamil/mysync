@@ -21,7 +21,7 @@
        file-0011.csv                           ↑ new here              879 KB
  1201 of 1201 rows                              storage teamstore/mysync · gzip
 ────────────────────────────────────────────────────────────────────────────────
-   r  Rescan    s  Sync 1200 changes    p  Push    c  Conflicts    ?  Help
+   r  Rescan    s  Sync 1200 changes    p  Push    P  Publish    ?  Help
 --- styles (foreground | background; upper case is bold) ---
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
