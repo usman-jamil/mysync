@@ -29,12 +29,12 @@ public class GarbageCollectionTests
         GarbageReport report = (await a.GcAsync(new CollectGarbageCommand(KeepRevisions: 1))).ShouldSucceed();
 
         report.DeletedObjects.Select(item => item.Hash).ShouldBe([V1, V2], ignoreOrder: true);
-        report.DeletedHistory.Select(revision => revision.Value).ShouldBe([1, 2]);
-        report.KeptRevisions.Select(revision => revision.Value).ShouldBe([3]);
+        report.DeletedHistory.Select(revision => revision.Value).ShouldBe([1, 2, 3]);
+        report.KeptRevisions.Select(revision => revision.Value).ShouldBe([4]);
         report.KeptObjects.ShouldBe(2);
         Objects(world, shareId).ShouldBe([V3, Stable], ignoreOrder: true);
-        History(world, shareId).ShouldBe([3]);
-        (await world.HeadAsync(shareId)).Revision.ShouldBe(Rev(3));
+        History(world, shareId).ShouldBe([4]);
+        (await world.HeadAsync(shareId)).Revision.ShouldBe(Rev(4));
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class GarbageCollectionTests
         GarbageReport report = (await a.GcAsync(new CollectGarbageCommand(KeepRevisions: 2))).ShouldSucceed();
 
         report.DeletedObjects.Select(item => item.Hash).ShouldBe([V1]);
-        report.DeletedHistory.Select(revision => revision.Value).ShouldBe([1]);
+        report.DeletedHistory.Select(revision => revision.Value).ShouldBe([1, 2]);
         Objects(world, shareId).ShouldBe([V2, V3, Stable], ignoreOrder: true);
     }
 
@@ -90,7 +90,7 @@ public class GarbageCollectionTests
         report.DryRun.ShouldBeTrue();
         report.DeletedObjects.Length.ShouldBe(2);
         report.DeletedBytes.ShouldBe(4);
-        report.DeletedHistory.Length.ShouldBe(2);
+        report.DeletedHistory.Length.ShouldBe(3);
         world.Store.BlobNames.ShouldBe(blobs);
     }
 
@@ -104,7 +104,7 @@ public class GarbageCollectionTests
 
         Error error = (await a.GcAsync(new CollectGarbageCommand(KeepRevisions: 1))).ShouldFail();
 
-        error.ShouldBe(Domain.Sync.SyncErrors.ShareChangedDuringGc(3, 4));
+        error.ShouldBe(Domain.Sync.SyncErrors.ShareChangedDuringGc(4, 5));
         world.Store.BlobNames.Where(name => name.Contains("/objects/", StringComparison.Ordinal)).ShouldBe(objects);
     }
 
@@ -148,7 +148,7 @@ public class GarbageCollectionTests
     }
 
     // Revision 1: doc = v1; 2: doc = v2; 3: doc = v3. stable.txt never changes.
-    private static async Task<(SyncWorld World, Machine A, ShareId ShareId)> ThreeRevisions()
+    private static async Task<(SyncWorld World, Machine A, ShareId ShareId)> ThreeRevisions() // after init's empty revision 1: v1, v2, v3 are revisions 2, 3, 4
     {
         (SyncWorld world, Machine a, _, ShareId shareId) = await TwoMachines(("doc.txt", "v1"), ("stable.txt", "stable"));
         a.Folder.WriteFile("doc.txt", "v2");

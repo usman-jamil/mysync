@@ -442,9 +442,9 @@ jobs:
           export AZURE_STORAGE_CONNECTION_STRING="<connection string>"   # never typed into a prompt
           export MYSYNC_CONTAINER=mysync                                  # optional
 
-          cd ~/projects/report && mysync sync --name q3-report   # creates a share called q3-report
+          cd ~/projects/report && mysync init --name q3-report   # makes it a new, empty share called q3-report
+          mysync sync                                            # uploads it; from then on, two-way sync
           cd ~/elsewhere && mysync clone q3-report               # on another machine: clone it into a new folder, ./q3-report
-          cd q3-report && mysync sync                            # from then on, in either folder: two-way sync
           ```
 
           `mysync status` shows what a sync would do, `mysync conflicts` lists what both sides changed,

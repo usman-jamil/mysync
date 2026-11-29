@@ -1,4 +1,5 @@
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
+using MySync.Application.Shares.Preview;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Manifests;
 using MySync.Domain.Paths;
@@ -30,20 +31,19 @@ internal static class SyncReportView
         RenderSkipped(report.Skipped);
     }
 
-    public static void Render(CreateShareResponse created)
+    /// <summary><c>mysync init</c>: the new, empty share, what the first sync will upload, and how others get it.</summary>
+    public static void Render(InitShareResponse created, FolderPreview folder)
     {
         ArgumentNullException.ThrowIfNull(created);
+        ArgumentNullException.ThrowIfNull(folder);
 
-        RenderWarnings(created.Warnings);
-        string sent = created.Compression == CompressionSetting.Gzip ? " (compression on)" : string.Empty;
-        if (created.Uploaded.Compressed)
-        {
-            sent = $" (sent {ConsoleOutput.Bytes(created.Uploaded.StoredBytes)}, compressed)";
-        }
+        string compressed = created.Compression == CompressionSetting.Gzip ? " (compression on)" : string.Empty;
         AnsiConsole.MarkupLine(
-            $"[green]Created share {ConsoleOutput.Value(created.Name.Value)}[/] ({ConsoleOutput.Value(created.ShareId.ToString())}): {created.FileCount} {Files(created.FileCount)}, {ConsoleOutput.Bytes(created.TotalBytes)}{sent}");
+            $"[green]Created share {ConsoleOutput.Value(created.Name.Value)}[/] ({ConsoleOutput.Value(created.ShareId.ToString())}){compressed}. Nothing is uploaded yet.");
+        AnsiConsole.MarkupLine(folder.FileCount == 0
+            ? $"Upload with:    [bold]mysync sync[/] (the folder is empty now)"
+            : $"Upload with:    [bold]mysync sync[/] ({folder.FileCount} {Files(folder.FileCount)}, {ConsoleOutput.Bytes(folder.TotalBytes)})");
         AnsiConsole.MarkupLine($"Share it with:  [bold]{ConsoleOutput.Value($"mysync clone {created.Name}")}[/]");
-        RenderSkipped(created.Skipped);
     }
 
     /// <summary><c>mysync resolve</c>: what was settled, and what is still open because the remote moved on.</summary>

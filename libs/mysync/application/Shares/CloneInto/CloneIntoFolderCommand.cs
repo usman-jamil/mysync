@@ -16,23 +16,26 @@ using SharedKernel;
 namespace MySync.Application.Shares.CloneInto;
 
 /// <summary>
-/// <c>mysync clone &lt;share&gt; [&lt;folder&gt;]</c> (CLAUDE.md §9, "<c>mysync clone</c>"): pick or
-/// create the folder, then run the existing clone (<see cref="CloneShareCommand"/>) there. If the
-/// clone fails or is cancelled, what this command created is taken away again, and nothing else.
+/// <c>mysync clone &lt;share&gt; [&lt;folder&gt;] [--force]</c> (CLAUDE.md §9, "<c>mysync clone</c>"): the
+/// only way to start working on an existing share. Pick or create the folder, then run the clone
+/// (<see cref="CloneShareCommand"/>) there. If the clone fails or is cancelled, what this command
+/// created is taken away again, and nothing else.
 /// </summary>
 /// <param name="Share">The share's name or ID.</param>
 /// <param name="Folder">Where to clone, absolute or relative to the current folder; <c>null</c> for a new folder named after the share.</param>
+/// <param name="Force">Clone into a folder that already has files: they are merged with the share against an empty base (nothing is overwritten). After a failure, files are then left in place.</param>
 /// <param name="CleanedUp">Told what the clean-up after a failed or cancelled clone removed and left behind (a cancellation has no other way to say it).</param>
 public sealed record CloneIntoFolderCommand(
     ShareReference Share,
     string? Folder = null,
     int? Parallelism = null,
     ISyncProgressReporter? Progress = null,
-    Action<CloneCleanUpReport>? CleanedUp = null) : ICommand<CloneIntoFolderResponse>;
+    Action<CloneCleanUpReport>? CleanedUp = null,
+    bool Force = false) : ICommand<CloneIntoFolderResponse>;
 
 /// <param name="Report">The clone's report, as <c>mysync sync &lt;share&gt;</c> gives it.</param>
 /// <param name="Folder">The folder cloned into, full.</param>
-/// <param name="CreatedFolder">Whether this command created it (else it existed and was empty).</param>
+/// <param name="CreatedFolder">Whether this command created it (else it existed: empty, or with files and <c>--force</c>).</param>
 public sealed record CloneIntoFolderResponse(SyncReport Report, string Folder, bool CreatedFolder);
 
 /// <param name="Folder">The target folder.</param>
@@ -88,7 +91,7 @@ internal sealed class CloneIntoFolderCommandHandler(
             return Result.Failure<CloneIntoFolderResponse>(target.Error);
         }
 
-        Result<CloneFolderProbe> probe = await CheckTargetAsync(target.Value, cancellationToken);
+        Result<CloneFolderProbe> probe = await CheckTargetAsync(target.Value, command.Force, cancellationToken);
         if (probe.IsFailure)
         {
             return Result.Failure<CloneIntoFolderResponse>(probe.Error);
@@ -101,7 +104,7 @@ internal sealed class CloneIntoFolderCommandHandler(
         }
 
         // By ID: a name re-pointed meanwhile must not switch the share under this clone.
-        CloneShareCommand clone = new(ShareReference.For(share.Value.ShareId), Force: false, command.Parallelism, command.Progress);
+        CloneShareCommand clone = new(ShareReference.For(share.Value.ShareId), command.Force, command.Parallelism, command.Progress);
         Result<SyncReport> cloned;
         try
         {
@@ -168,7 +171,7 @@ internal sealed class CloneIntoFolderCommandHandler(
         return new ClonedShare(shareId, name, snapshot.Manifest);
     }
 
-    private async Task<Result<CloneFolderProbe>> CheckTargetAsync(string target, CancellationToken cancellationToken)
+    private async Task<Result<CloneFolderProbe>> CheckTargetAsync(string target, bool force, CancellationToken cancellationToken)
     {
         Result<CloneFolderProbe> probe = folders.Inspect(target);
         if (probe.IsFailure)
@@ -200,13 +203,16 @@ internal sealed class CloneIntoFolderCommandHandler(
             return Result.Failure<CloneFolderProbe>(CloneErrors.UnsafeRoot(target));
         }
 
-        if (probe.Value.Names.Any(name => !OwnArtifacts.Contains(name) && !StateFileNames.IsOsClutter(name)))
+        if (!force && HasFiles(probe.Value))
         {
             return Result.Failure<CloneFolderProbe>(CloneErrors.FolderNotEmpty(target));
         }
 
         return probe;
     }
+
+    private static bool HasFiles(CloneFolderProbe probe) =>
+        probe.Names.Any(name => !OwnArtifacts.Contains(name) && !StateFileNames.IsOsClutter(name));
 
     private async Task CleanUpAsync(CloneIntoFolderCommand command, ClonedShare share, string target, CloneFolderProbe before, IReadOnlyList<string> created)
     {
@@ -219,7 +225,9 @@ internal sealed class CloneIntoFolderCommandHandler(
             manifests.Add(snapshot.Manifest);
         }
 
-        CloneCleanUpReport report = await new CloneCleanUp(folders).RunAsync(target, before.Names, created, manifests);
+        // A folder that had files of its own (--force) keeps every file: one the clone downloaded can't
+        // be told reliably from one that was there, so only mysync's artifacts go.
+        CloneCleanUpReport report = await new CloneCleanUp(folders).RunAsync(target, before.Names, created, manifests, removeFiles: !HasFiles(before));
         command.CleanedUp?.Invoke(report);
     }
 

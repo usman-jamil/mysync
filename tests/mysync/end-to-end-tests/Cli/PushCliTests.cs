@@ -23,8 +23,10 @@ public sealed class PushCliTests : IDisposable
     private async Task CreateShareAsync()
     {
         _laptop.WriteFile("notes.md", "# notes");
-        CliResult created = await RunAsync(_laptop, "sync", "--name", _name);
+        CliResult created = await RunAsync(_laptop, "init", "--name", _name);
         created.ExitCode.ShouldBe(0, created.ToString());
+        CliResult uploaded = await RunAsync(_laptop, "sync");
+        uploaded.ExitCode.ShouldBe(0, uploaded.ToString()); // revision 2 (1 is init's empty one)
     }
 
     [Theory]
@@ -41,8 +43,8 @@ public sealed class PushCliTests : IDisposable
         pushed.ExitCode.ShouldBe(0, pushed.ToString());
         pushed.StdOut.ShouldContain($"Pushed 3 files (6 B; 3 uploaded, 0 already stored) to {_name}");
         pushed.StdOut.ShouldContain("folder:  web01/");
-        pushed.StdOut.ShouldContain("revision 2");
-        pushed.StdOut.ShouldContain($"Get them with:  mysync sync {_name}");
+        pushed.StdOut.ShouldContain("revision 3");
+        pushed.StdOut.ShouldContain($"Get them with:  mysync clone {_name}");
         pushed.StdOut.ShouldNotContain("\u001b");
         pushed.StdErr.ShouldNotContain("\u001b");
         File.Exists(Path.Combine(_server.Path, StateFileNames.State)).ShouldBeFalse();
@@ -72,7 +74,7 @@ public sealed class PushCliTests : IDisposable
             root.GetProperty("target").GetString().ShouldNotBe(firstJson.RootElement.GetProperty("target").GetString()); // a new folder (-2 within one second)
         }
 
-        root.GetProperty("revision").GetInt64().ShouldBe(3);
+        root.GetProperty("revision").GetInt64().ShouldBe(4);
         root.GetProperty("committed").GetBoolean().ShouldBeTrue();
         root.GetProperty("dryRun").GetBoolean().ShouldBeFalse();
         root.GetProperty("created").GetBoolean().ShouldBeFalse();
@@ -98,7 +100,7 @@ public sealed class PushCliTests : IDisposable
         dryRun.StdOut.ShouldContain($"Would push 1 file (2 B) to {_name}, folder web01/");
         dryRun.StdOut.ShouldContain("— nothing was changed.");
         using var described = JsonDocument.Parse(info.StdOut);
-        described.RootElement.GetProperty("remoteRevision").GetInt64().ShouldBe(1);
+        described.RootElement.GetProperty("remoteRevision").GetInt64().ShouldBe(2);
     }
 
     [Fact]
@@ -151,7 +153,7 @@ public sealed class PushCliTests : IDisposable
         CliResult result = await RunAsync(_server, "push", "no-such-share");
 
         result.ExitCode.ShouldBe(8, result.ToString());
-        result.StdErr.ShouldContain("Create it with: mysync push no-such-share --create, or mysync sync --name no-such-share in a folder");
+        result.StdErr.ShouldContain("Create it with: mysync push no-such-share --create, or mysync init --name no-such-share in a folder");
     }
 
     [Fact]
@@ -359,7 +361,7 @@ public sealed class PushCliTests : IDisposable
             json.RootElement.GetProperty("formatVersion").GetInt32().ShouldBe(3);
         }
 
-        CliResult cloned = await RunAsync(_laptop, "sync", _name);
+        CliResult cloned = await RunAsync(_laptop, "clone", _name, ".");
         cloned.ExitCode.ShouldBe(0, cloned.ToString());
         string folder = Directory.GetDirectories(Path.Combine(_laptop.Path, "web01")).ShouldHaveSingleItem();
         (await File.ReadAllTextAsync(Path.Combine(folder, "access.log"), TestContext.Current.CancellationToken)).ShouldBe(log);

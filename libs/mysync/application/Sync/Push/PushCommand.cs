@@ -823,7 +823,7 @@ internal sealed class PushCommandHandler(
 
     /// <summary>
     /// <c>--compress</c> only decides how a share this push creates starts. For a share that exists it
-    /// changes nothing (as with <c>sync --compress</c>); say so when the share's setting is off.
+    /// changes nothing (as <c>compression on</c> would); say so when the share's setting is off.
     /// </summary>
     private static void WarnIfCompressIgnored(PushCommand command, PushShare? share, List<string> warnings)
     {

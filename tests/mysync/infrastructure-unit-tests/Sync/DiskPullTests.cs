@@ -4,8 +4,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MySync.Application;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Abstractions.Storage;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Pull;
+using MySync.Application.Sync.Run;
 using MySync.Domain.Shares;
 using MySync.Domain.State;
 using MySync.Infrastructure.FileSystem;
@@ -39,7 +40,7 @@ public sealed class DiskPullTests : IDisposable
         _laptop.WriteFile("docs/readme.md", "# readme", OldMtime)
             .WriteFile("scripts/deploy.sh", "#!/bin/sh\necho hi\n", OldMtime, executable: true)
             .CreateDirectory("empty");
-        Ok(await Send<CreateShareCommand, CreateShareResponse>(_laptop, new CreateShareCommand(ShareName.Create("team").Value)));
+        Ok(await CreateAsync(_laptop, new InitShareCommand(ShareName.Create("team").Value)));
     }
 
     [Fact]
@@ -165,6 +166,13 @@ public sealed class DiskPullTests : IDisposable
         _collector.Dispose();
         _outside.Dispose();
     }
+
+    /// <summary>A share made from <paramref name="folder"/>: init, then the first sync.</summary>
+    private Task<Result<CreatedShare>> CreateAsync(TempShareFolder folder, InitShareCommand command) =>
+        CreatedShare.InitAndSyncAsync(
+            init => Send<InitShareCommand, InitShareResponse>(folder, init),
+            sync => Send<RunSyncCommand, SyncReport>(folder, sync),
+            command);
 
     private async Task<Result<TResponse>> Send<TCommand, TResponse>(TempShareFolder folder, TCommand command)
         where TCommand : ICommand<TResponse>

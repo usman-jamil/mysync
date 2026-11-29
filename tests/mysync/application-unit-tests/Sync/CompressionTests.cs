@@ -3,7 +3,7 @@ using System.Text;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Maintenance.CollectGarbage;
 using MySync.Application.Shares.Compression;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Application.UnitTests.TestSupport;
 using MySync.Domain.Content;
@@ -31,7 +31,7 @@ public sealed class CompressionTests
         SyncWorld world = new();
         Machine a = world.Machine("usman@DEV-LAPTOP");
         a.Folder.WriteFile("logs/app.log", Log).WriteFile("tiny.txt", "small").WriteFile("data.zip", "zip " + Log);
-        CreateShareResponse created = (await a.CreateAsync(new CreateShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
 
         created.Compression.ShouldBe(CompressionSetting.Gzip);
         created.Uploaded.Compressed.ShouldBeTrue();
@@ -61,7 +61,7 @@ public sealed class CompressionTests
         System.Security.Cryptography.RandomNumberGenerator.Fill(noise);
         a.Folder.WriteFile("server.log", Log).WriteFile("photo.jpg", "jpg " + Log).WriteFile("noise.bin", noise).WriteFile("note.txt", "short");
 
-        CreateShareResponse created = (await a.CreateAsync(new CreateShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
 
         EncodingOf(world, created.ShareId, Log).ShouldBe("gzip");
         EncodingOf(world, created.ShareId, "jpg " + Log).ShouldBeNull();
@@ -76,7 +76,7 @@ public sealed class CompressionTests
         Machine a = world.Machine("a");
         a.Folder.WriteFile("backup.zip", Log);
 
-        CreateShareResponse created = (await a.CreateAsync(new CreateShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
 
         EncodingOf(world, created.ShareId, Log).ShouldBeNull();
         created.Uploaded.Compressed.ShouldBeFalse();
@@ -207,7 +207,7 @@ public sealed class CompressionTests
         Manifest head = await world.HeadAsync(shareId);
         head.Compression.ShouldBe(CompressionSetting.Gzip);
         head.Revision.ShouldBe(on.Revision);
-        head.Revision.Value.ShouldBe(3); // create, the other machine's commit, then ours
+        head.Revision.Value.ShouldBe(4); // init, the first sync, the other machine's commit, then ours
     }
 
     [Fact]
@@ -331,7 +331,7 @@ public sealed class CompressionTests
         SyncWorld world = new();
         Machine a = world.Machine("a");
         a.Folder.WriteFile("server.log", Log).WriteFile("note.txt", "short");
-        (await a.CreateAsync(new CreateShareCommand(Compress: true))).ShouldSucceed();
+        (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
 
         MySync.Application.Publishing.Publish.PublishReport report = (await a.PublishAsync()).ShouldSucceed();
 
@@ -355,7 +355,7 @@ public sealed class CompressionTests
         world.Store.CanMakeReadUrls = false;
         Machine a = world.Machine("a");
         a.Folder.WriteFile("server.log", Log);
-        (await a.CreateAsync(new CreateShareCommand(Compress: true))).ShouldSucceed();
+        (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
 
         MySync.Application.Publishing.Publish.PublishReport report = (await a.PublishAsync()).ShouldSucceed();
 
@@ -376,7 +376,7 @@ public sealed class CompressionTests
             a.Folder.WriteFile(path, content);
         }
 
-        CreateShareResponse created = (await a.CreateAsync(new CreateShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
         Machine b = world.Machine("ali@SERVER01");
         (await b.CloneAsync(created.ShareId)).ShouldSucceed();
         return (world, a, b, created.ShareId);

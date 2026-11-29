@@ -1,4 +1,4 @@
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Application.UnitTests.Shares;
 using MySync.Application.UnitTests.TestSupport;
@@ -32,9 +32,9 @@ public class RunSyncTests
         SyncReport fromB = (await b.SyncAsync()).ShouldSucceed();
         SyncReport backToA = (await a.SyncAsync()).ShouldSucceed();
 
-        fromA.Revision.ShouldBe(Rev(2));
-        fromB.Revision.ShouldBe(Rev(3));
-        backToA.Revision.ShouldBe(Rev(3));
+        fromA.Revision.ShouldBe(Rev(3));
+        fromB.Revision.ShouldBe(Rev(4));
+        backToA.Revision.ShouldBe(Rev(4));
         backToA.Committed.ShouldBeFalse();
         a.Files().ShouldBe(b.Files());
         a.Files().ShouldBe(new Dictionary<string, string>
@@ -62,7 +62,7 @@ public class RunSyncTests
         report.Downloaded.ShouldBe(TransferTotals.None);
         report.Conflicts.ShouldBeEmpty();
         report.Skipped.ShouldBeEmpty();
-        (await world.HeadAsync(shareId)).Revision.ShouldBe(Revision.Initial);
+        (await world.HeadAsync(shareId)).Revision.ShouldBe(Rev(2));
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class RunSyncTests
         SyncWorld world = new();
         Machine linux = world.Machine("linux");
         linux.Folder.WriteFile("deploy.sh", "#!/bin/sh v1", executable: true);
-        CreateShareResponse created = (await linux.CreateAsync()).ShouldSucceed();
+        CreatedShare created = (await linux.CreateAsync()).ShouldSucceed();
         Machine windows = world.Machine("windows", new InMemoryLocalFolder(world.Clock) { ExecutableBitSupported = false });
         (await windows.CloneAsync(created.ShareId)).ShouldSucceed();
 
@@ -169,7 +169,7 @@ public class RunSyncTests
         report.DryRun.ShouldBeTrue();
         report.Committed.ShouldBeFalse();
         report.Plan.Actions.Single().Kind.ShouldBe(SyncActionKind.Upload);
-        (await world.HeadAsync(shareId)).Revision.ShouldBe(Revision.Initial);
+        (await world.HeadAsync(shareId)).Revision.ShouldBe(Rev(2));
         a.State.Saves.ShouldBe(saves);
         world.Store.BlobNames.ShouldNotContain(name => name.EndsWith(ManifestBuilder.HashOf("2").Value, StringComparison.Ordinal));
     }
@@ -199,7 +199,7 @@ public class RunSyncTests
     public async Task CaseOnlyCollisions_Should_NotBeDownloaded_OnACaseInsensitiveFilesystem()
     {
         SyncWorld world = new();
-        CreateShareResponse created = (await world.Machine("linux").WriteAndCreate(("Foo.txt", "upper"), ("foo.txt", "lower"), ("ok.txt", "ok"))).ShouldSucceed();
+        CreatedShare created = (await world.Machine("linux").WriteAndCreate(("Foo.txt", "upper"), ("foo.txt", "lower"), ("ok.txt", "ok"))).ShouldSucceed();
         Machine mac = world.Machine("mac", new InMemoryLocalFolder(world.Clock) { IsCaseSensitive = false });
 
         SyncReport cloned = (await mac.CloneAsync(created.ShareId)).ShouldSucceed();
@@ -215,7 +215,7 @@ public class RunSyncTests
     public async Task WindowsInvalidNames_Should_BeSkippedOnWindows_WithoutFailingTheSync()
     {
         SyncWorld world = new();
-        CreateShareResponse created = (await world.Machine("linux").WriteAndCreate(("aux.txt", "device name"), ("what?.txt", "q"), ("fine.txt", "f"))).ShouldSucceed();
+        CreatedShare created = (await world.Machine("linux").WriteAndCreate(("aux.txt", "device name"), ("what?.txt", "q"), ("fine.txt", "f"))).ShouldSucceed();
         Machine windows = world.Machine("windows", new InMemoryLocalFolder(world.Clock) { RequiresWindowsCompatibleNames = true, ExecutableBitSupported = false });
 
         SyncReport report = (await windows.CloneAsync(created.ShareId)).ShouldSucceed();
@@ -293,15 +293,15 @@ public class RunSyncTests
         report.Committed.ShouldBeTrue();
         report.Warnings.Single().ShouldContain("history copy");
         var layout = Domain.Storage.ShareLayout.For(shareId);
-        world.Store.BlobNames.ShouldContain(layout.ManifestHistory(Rev(2)));
-        world.Store.BlobNames.ShouldNotContain(layout.ManifestHistory(Rev(3)));
+        world.Store.BlobNames.ShouldContain(layout.ManifestHistory(Rev(3)));
+        world.Store.BlobNames.ShouldNotContain(layout.ManifestHistory(Rev(4)));
     }
 
     internal static async Task<(SyncWorld World, Machine A, Machine B, ShareId ShareId)> TwoMachines(params (string Path, string Content)[] files)
     {
         SyncWorld world = new();
         Machine a = world.Machine("usman@DEV-LAPTOP");
-        CreateShareResponse created = (await a.WriteAndCreate(files)).ShouldSucceed();
+        CreatedShare created = (await a.WriteAndCreate(files)).ShouldSucceed();
         Machine b = world.Machine("ali@SERVER01");
         (await b.CloneAsync(created.ShareId)).ShouldSucceed();
         return (world, a, b, created.ShareId);

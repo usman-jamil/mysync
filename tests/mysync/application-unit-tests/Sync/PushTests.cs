@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
 using MySync.Application.UnitTests.TestSupport;
@@ -34,7 +34,7 @@ public class PushTests
         SyncWorld world = new();
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
         laptop.Folder.WriteFile("docs/readme.md", "hello");
-        CreateShareResponse created = (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("logs").Value))).ShouldSucceed();
+        CreatedShare created = (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("logs").Value))).ShouldSucceed();
         return (world, laptop, Server(world, serverName), created.ShareId);
     }
 
@@ -66,7 +66,7 @@ public class PushTests
         report.Target.ShouldBe(Target);
         report.Committed.ShouldBeTrue();
         report.Created.ShouldBeFalse();
-        report.Revision!.Value.ShouldBe(2);
+        report.Revision!.Value.ShouldBe(3);
         report.CommitAttempts.ShouldBe(1);
         report.Files.ShouldBe(2);
         report.Bytes.ShouldBe(6);
@@ -125,7 +125,7 @@ public class PushTests
         sameSecond.Target.ShouldBe($"{Target}-2");
         later.Target.ShouldBe("web01/20261116-090500Z");
         Manifest head = await world.HeadAsync(shareId);
-        head.Revision.Value.ShouldBe(4);
+        head.Revision.Value.ShouldBe(5);
         foreach (string folder in new[] { first.Target, sameSecond.Target, later.Target })
         {
             Text(head, world, shareId, $"{folder}/a.log").ShouldBe("a1\n");
@@ -158,9 +158,9 @@ public class PushTests
 
         PushReport[] reports = await Task.WhenAll(servers.Select(async server => (await server.PushAsync("logs")).ShouldSucceed()));
 
-        reports.Select(report => report.Revision!.Value).Order().ShouldBe([.. Enumerable.Range(2, 10).Select(i => (long)i)]);
+        reports.Select(report => report.Revision!.Value).Order().ShouldBe([.. Enumerable.Range(3, 10).Select(i => (long)i)]);
         Manifest head = await world.HeadAsync(shareId);
-        head.Revision.Value.ShouldBe(11);
+        head.Revision.Value.ShouldBe(12);
         head.Entries[Readme].ShouldBe(before.Entries[Readme]);
         for (int i = 1; i <= 10; i++)
         {
@@ -180,7 +180,7 @@ public class PushTests
 
         reports.Select(report => report.Target).Order(StringComparer.Ordinal).ShouldBe(
             [Target, $"{Target}-2", $"{Target}-3", $"{Target}-4", $"{Target}-5", $"{Target}-6"]);
-        (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(7);
+        (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(8);
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class PushTests
         PushReport report = (await server.PushAsync("logs")).ShouldSucceed();
 
         report.CommitAttempts.ShouldBe(2);
-        report.Revision!.Value.ShouldBe(3);
+        report.Revision!.Value.ShouldBe(4);
         Manifest head = await world.HeadAsync(shareId);
         Text(head, world, shareId, "docs/readme.md").ShouldBe("edited on the laptop");
         Text(head, world, shareId, $"{Target}/a.log").ShouldBe("a1\n");
@@ -581,7 +581,7 @@ public class PushTests
         report.DryRun.ShouldBeTrue();
         report.Committed.ShouldBeFalse();
         report.Target.ShouldBe(Target);
-        report.Revision!.Value.ShouldBe(1);
+        report.Revision!.Value.ShouldBe(2);
         report.Files.ShouldBe(3);
         report.Uploaded.ShouldBe(new TransferTotals(2, 6));
         report.AlreadyStored.ShouldBe(new TransferTotals(1, 5));
@@ -772,8 +772,8 @@ public class PushTests
 
         report.NothingToPush.ShouldBeTrue();
         report.Committed.ShouldBeFalse();
-        report.Revision!.Value.ShouldBe(1);
-        (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(1);
+        report.Revision!.Value.ShouldBe(2);
+        (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(2);
     }
 
     [Fact]

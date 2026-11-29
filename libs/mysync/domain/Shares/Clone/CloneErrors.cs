@@ -35,14 +35,13 @@ public static class CloneErrors
         $"Can't create '{PathErrors.Display(path)}': {PathErrors.Display(reason)}");
 
     /// <summary>
-    /// <see cref="ShareErrors.FolderNotEmpty"/> (same code, exit 4), with advice that fits <c>clone</c>,
-    /// which has no <c>--force</c>.
+    /// <see cref="ShareErrors.FolderNotEmpty"/> (same code, exit 4), with advice that fits <c>clone</c>.
     /// </summary>
     public static Error FolderNotEmpty(string folder) => Error.Conflict(
         "Shares.FolderNotEmpty",
-        $"'{PathErrors.Display(folder)}' is not empty. Clone into a new or empty folder, or run 'mysync sync <share> --force' inside it to merge its files with the share.");
+        $"'{PathErrors.Display(folder)}' is not empty. Clone into a new or empty folder, or pass --force to merge its files with the share.");
 
-    /// <summary><see cref="ShareErrors.UnsafeRoot"/> (same code, exit 4), without the <c>--force</c> that <c>clone</c> doesn't have.</summary>
+    /// <summary><see cref="ShareErrors.UnsafeRoot"/> (same code, exit 4), which <c>--force</c> doesn't override.</summary>
     public static Error UnsafeRoot(string folder) => Error.Problem(
         "Shares.UnsafeRoot",
         $"Refusing to clone into '{PathErrors.Display(folder)}' (home directory or drive root). Clone into a folder of its own: mysync clone <share> <folder>");

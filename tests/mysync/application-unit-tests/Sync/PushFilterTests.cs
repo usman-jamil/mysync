@@ -1,5 +1,5 @@
 using System.Text;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Push;
 using MySync.Application.UnitTests.TestSupport;
 using MySync.Domain.Manifests;
@@ -35,7 +35,7 @@ public class PushFilterTests
         SyncWorld world = new();
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
         laptop.Folder.WriteFile("docs/readme.md", "hello");
-        CreateShareResponse created = (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("logs").Value))).ShouldSucceed();
+        CreatedShare created = (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("logs").Value))).ShouldSucceed();
 
         Machine server = world.Machine(serverName);
         WriteFiles(server.Sources);
@@ -398,7 +398,7 @@ public class PushFilterTests
         filtered.IgnoredByShare.ShouldBe(0);
         filtered.Warnings.ShouldBeEmpty();
         plain.IgnoredByShare.ShouldBe(1);
-        (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(4);
+        (await world.HeadAsync(shareId)).Revision.Value.ShouldBe(5);
     }
 
     [Theory]

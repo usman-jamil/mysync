@@ -20,7 +20,7 @@ internal sealed class PushCommands(CommandRunner runner)
     /// <param name="paths">Files and folders to push (default: this folder's contents).</param>
     /// <param name="host">The host folder's name (default: this machine's name).</param>
     /// <param name="create">Create the share (by name) if it doesn't exist.</param>
-    /// <param name="compress">With --create: a share this push creates stores its files compressed (as sync --name --compress).</param>
+    /// <param name="compress">With --create: a share this push creates stores its files compressed (as init --compress).</param>
     /// <param name="noInfo">Don't add _mysync-push.json (where the data came from) to the folder.</param>
     /// <param name="dryRun">-n, Read the files and show what would be pushed, without uploading anything.</param>
     /// <param name="force">Allow the home folder or a drive root as a source.</param>
@@ -79,7 +79,7 @@ internal sealed class PushCommands(CommandRunner runner)
                 if (!runner.Options.Json && pushed.Error.Code is "Shares.NotFound" or "Shares.NameNotFound")
                 {
                     string name = reference.Value.Name?.Value ?? "<name>";
-                    ConsoleOutput.Info($"Create it with: mysync push {name} --create, or mysync sync --name {name} in a folder");
+                    ConsoleOutput.Info($"Create it with: mysync push {name} --create, or mysync init --name {name} in a folder");
                 }
 
                 return failed;

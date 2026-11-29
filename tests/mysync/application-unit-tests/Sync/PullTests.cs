@@ -1,5 +1,5 @@
 using System.Text;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Pull;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
@@ -38,7 +38,7 @@ public class PullTests
             .WriteFile("scripts/deploy.sh", "#!/bin/sh\necho hi\n", executable: true, mtimeUtc: Old.AddHours(1))
             .WriteFile("logs/app.log", string.Concat(Enumerable.Repeat("GET / 200\n", 200)), mtimeUtc: Old)
             .AddDirectory("empty");
-        CreateShareResponse created = (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("team").Value, Compress: compress))).ShouldSucceed();
+        CreatedShare created = (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("team").Value, Compress: compress))).ShouldSucceed();
         return (world, laptop, world.Machine("ali@COLLECTOR"), created.ShareId);
     }
 
@@ -434,7 +434,7 @@ public class PullTests
     {
         SyncWorld world = new();
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
-        (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("team").Value))).ShouldSucceed();
+        (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("team").Value))).ShouldSucceed();
         Machine collector = world.Machine("ali@COLLECTOR");
 
         PullReport report = (await collector.PullAsync("team")).ShouldSucceed();

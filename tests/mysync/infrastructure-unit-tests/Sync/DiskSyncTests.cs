@@ -6,7 +6,7 @@ using MySync.Application;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Abstractions.Storage;
 using MySync.Application.Shares.Clone;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Manifests;
 using MySync.Domain.Shares;
@@ -47,7 +47,7 @@ public sealed class DiskSyncTests : IDisposable
             .WriteFile(".DS_Store", "finder", OldMtime)
             .CreateDirectory("logs");
 
-        CreateShareResponse created = (await Send<CreateShareCommand, CreateShareResponse>(_a, new CreateShareCommand(MySync.Domain.Shares.ShareName.Create("disk-" + Guid.NewGuid().ToString("N")[..12]).Value))).Value;
+        CreatedShare created = (await CreateAsync(_a, new InitShareCommand(MySync.Domain.Shares.ShareName.Create("disk-" + Guid.NewGuid().ToString("N")[..12]).Value))).Value;
         SyncReport cloned = Ok(await Send<CloneShareCommand, SyncReport>(_b, new CloneShareCommand(MySync.Domain.Shares.ShareReference.For(created.ShareId))));
 
         cloned.Downloaded.Files.ShouldBe(4);
@@ -75,7 +75,7 @@ public sealed class DiskSyncTests : IDisposable
             .WriteFile("debug.log", "noise", OldMtime)
             .WriteFile("keep.log", "still ignored by .mysyncignore", OldMtime);
 
-        CreateShareResponse created = (await Send<CreateShareCommand, CreateShareResponse>(_a, new CreateShareCommand(MySync.Domain.Shares.ShareName.Create("disk-" + Guid.NewGuid().ToString("N")[..12]).Value))).Value;
+        CreatedShare created = (await CreateAsync(_a, new InitShareCommand(MySync.Domain.Shares.ShareName.Create("disk-" + Guid.NewGuid().ToString("N")[..12]).Value))).Value;
         Ok(await Send<CloneShareCommand, SyncReport>(_b, new CloneShareCommand(MySync.Domain.Shares.ShareReference.For(created.ShareId))));
 
         _b.Files().ShouldBe(new Dictionary<string, string>
@@ -110,7 +110,7 @@ public sealed class DiskSyncTests : IDisposable
         _a.Files().ShouldBe(_b.Files());
         _a.Files().Keys.ShouldBe(["edit-on-a.txt", "edit-on-b.txt", "keep.txt", "new-on-a/deep.txt"], ignoreOrder: true);
         Directory.Exists(_a.Combine("folder")).ShouldBeFalse();
-        (await _store.GetManifestAsync(shareId, Ct)).Value!.Manifest.Revision.Value.ShouldBe(3);
+        (await _store.GetManifestAsync(shareId, Ct)).Value!.Manifest.Revision.Value.ShouldBe(4);
     }
 
     [Fact]
@@ -196,12 +196,19 @@ public sealed class DiskSyncTests : IDisposable
             _a.WriteFile(path, content, OldMtime);
         }
 
-        ShareId shareId = (await Send<CreateShareCommand, CreateShareResponse>(_a, new CreateShareCommand(MySync.Domain.Shares.ShareName.Create("disk-" + Guid.NewGuid().ToString("N")[..12]).Value))).Value.ShareId;
+        ShareId shareId = (await CreateAsync(_a, new InitShareCommand(MySync.Domain.Shares.ShareName.Create("disk-" + Guid.NewGuid().ToString("N")[..12]).Value))).Value.ShareId;
         Ok(await Send<CloneShareCommand, SyncReport>(_b, new CloneShareCommand(MySync.Domain.Shares.ShareReference.For(shareId))));
         return shareId;
     }
 
     private Task<Result<SyncReport>> SyncAsync(TempShareFolder folder) => Send<RunSyncCommand, SyncReport>(folder, new RunSyncCommand());
+
+    /// <summary>A share made from <paramref name="folder"/>: init, then the first sync.</summary>
+    private Task<Result<CreatedShare>> CreateAsync(TempShareFolder folder, InitShareCommand command) =>
+        CreatedShare.InitAndSyncAsync(
+            init => Send<InitShareCommand, InitShareResponse>(folder, init),
+            sync => Send<RunSyncCommand, SyncReport>(folder, sync),
+            command);
 
     private async Task<Result<TResponse>> Send<TCommand, TResponse>(TempShareFolder folder, TCommand command)
         where TCommand : ICommand<TResponse>

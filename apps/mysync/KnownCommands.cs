@@ -3,7 +3,7 @@ namespace MySync.Cli;
 /// <summary>The command names <c>Program</c> registers, to reject a typo before ConsoleAppFramework turns it into "show help, exit 0".</summary>
 internal static class KnownCommands
 {
-    public static IReadOnlyList<string> Names { get; } = ["sync", "status", "info", "conflicts", "resolve", "gc", "delete", "update", "self-check", "debug", "publish", "publications", "unpublish", "shares", "rename", "diff", "compression", "push", "pull", "tui", "clone"];
+    public static IReadOnlyList<string> Names { get; } = ["init", "sync", "status", "info", "conflicts", "resolve", "gc", "delete", "update", "self-check", "debug", "publish", "publications", "unpublish", "shares", "rename", "diff", "compression", "push", "pull", "tui", "clone"];
 
     // Options that take a value, so their value isn't mistaken for a command or a path.
     private static readonly string[] OptionsWithValues = ["--parallel", "--keep", "--keep-revisions", "--grace-hours", "--share", "--revision", "--title", "--name", "--context", "-U", "--print", "--host", "--updated-since", "--include", "--exclude", "--max-size", "--to"];
@@ -100,6 +100,74 @@ internal static class KnownCommands
         }
 
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>
+    /// Usages that worked before <c>mysync init</c> (0.14) and now mean something else, with what to
+    /// run instead: <c>sync &lt;share&gt;</c> (clone first), <c>sync --name</c> / <c>--compress</c> /
+    /// <c>--force</c> (init creates shares), <c>tui --name</c> / <c>--compress</c>. Null for anything else.
+    /// </summary>
+    public static string? FindRemovedUsage(IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        int command = -1;
+        bool isValue = false;
+        for (int i = 0; i < args.Count && command < 0; i++)
+        {
+            if (isValue)
+            {
+                isValue = false;
+            }
+            else if (OptionsWithValues.Contains(args[i], StringComparer.Ordinal))
+            {
+                isValue = true;
+            }
+            else if (!args[i].StartsWith('-'))
+            {
+                command = i;
+            }
+        }
+
+        if (command < 0 || args[command] is not ("sync" or "tui"))
+        {
+            return null;
+        }
+
+        string verb = args[command];
+        isValue = false;
+        for (int i = command + 1; i < args.Count; i++)
+        {
+            string arg = args[i];
+            if (isValue)
+            {
+                isValue = false;
+                continue;
+            }
+
+            if (arg is "--name" or "--compress" || verb == "sync" && arg == "--force")
+            {
+                string init = arg switch
+                {
+                    "--name" when i + 1 < args.Count => $"mysync init --name {args[i + 1]}",
+                    "--compress" => "mysync init --compress",
+                    "--force" => "mysync init --force",
+                    _ => "mysync init --name <name>",
+                };
+                return $"'mysync {verb} {arg}' is gone: shares are created by 'mysync init'. Run '{init}' first, then 'mysync {verb}'. To work on an existing share, run 'mysync clone <name>' and 'mysync {verb}' in its folder.";
+            }
+
+            if (OptionsWithValues.Contains(arg, StringComparer.Ordinal))
+            {
+                isValue = true;
+            }
+            else if (verb == "sync" && !arg.StartsWith('-'))
+            {
+                return $"'mysync sync' no longer takes a share: clone it first with 'mysync clone {arg}', then run 'mysync sync' in its folder.";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The first non-option argument if it isn't a command, else null (no command at all shows the help).</summary>

@@ -21,7 +21,7 @@ internal sealed class CloneCleanUp(ICloneFolders folders)
     // Filesystems keep mtimes at different resolutions (FAT: 2 s).
     private static readonly TimeSpan MtimeTolerance = TimeSpan.FromSeconds(2);
 
-    public async Task<CloneCleanUpReport> RunAsync(string target, IReadOnlyList<string> namesBefore, IReadOnlyList<string> createdFolders, IReadOnlyList<Manifest> manifests)
+    public async Task<CloneCleanUpReport> RunAsync(string target, IReadOnlyList<string> namesBefore, IReadOnlyList<string> createdFolders, IReadOnlyList<Manifest> manifests, bool removeFiles = true)
     {
         Result<CloneFolderProbe> found = folders.Inspect(target);
         if (found.IsFailure || found.Value.Kind != CloneFolderKind.Folder)
@@ -34,8 +34,12 @@ internal sealed class CloneCleanUp(ICloneFolders folders)
         List<(string Path, string Reason)> failures = [];
         ILocalFolder folder = folders.Open(target);
 
-        await DeleteWrittenFilesAsync(folder, manifests, failures);
-        await DeleteEmptiedDirectoriesAsync(folder, manifests);
+        if (removeFiles)
+        {
+            await DeleteWrittenFilesAsync(folder, manifests, failures);
+            await DeleteEmptiedDirectoriesAsync(folder, manifests);
+        }
+
         DeleteArtifacts(target, namesBefore, failures);
 
         bool removed = RemoveCreated(createdFolders, skipTarget: false);

@@ -1,4 +1,3 @@
-using MySync.Application.Shares.Preview;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Paths;
 using MySync.Domain.Sync;
@@ -56,14 +55,6 @@ internal static class PlanView
 
         SyncReportView.RenderConflicts(report.Conflicts);
         SyncReportView.RenderSkipped(report.Skipped);
-    }
-
-    public static void Render(NewSharePreview preview)
-    {
-        ArgumentNullException.ThrowIfNull(preview);
-
-        AnsiConsole.MarkupLine(
-            $"[bold]Dry run[/] — this folder is not a share yet. A sync would create one from {preview.FileCount} {(preview.FileCount == 1 ? "file" : "files")} ({ConsoleOutput.Bytes(preview.TotalBytes)}) in {ConsoleOutput.Value(preview.RootPath)}.");
     }
 
     private static string Describe(SyncActionKind kind) => kind switch

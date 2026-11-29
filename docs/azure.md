@@ -188,7 +188,8 @@ In PowerShell, use `$env:AZURE_STORAGE_CONNECTION_STRING` and `$env:MYSYNC_PUBLI
 Then:
 
 ```bash
-mysync sync --name first-share        # in a folder with a few files
+mysync init --name first-share        # in a folder with a few files: a new, empty share
+mysync sync                           # uploads them
 mysync shares
 mysync publish --title "Test"         # prints a link; open it, then: mysync unpublish <id>
 ```

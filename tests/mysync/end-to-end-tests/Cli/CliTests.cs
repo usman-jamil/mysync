@@ -25,6 +25,7 @@ public sealed class CliTests : IDisposable
     [InlineData("--help")]
     [InlineData("--version")]
     [InlineData("sync", "--help")]
+    [InlineData("init", "--help")]
     public async Task HelpAndVersion_Should_Work_WithNothingConfigured(params string[] arguments)
     {
         CliResult result = await CliProcess.RunAsync(_a.Path, new Dictionary<string, string?>(), arguments);
@@ -40,6 +41,8 @@ public sealed class CliTests : IDisposable
     [InlineData("sync", "Not A Share!")]
     [InlineData("sync", "next-wave", "--name", "other-name")]
     [InlineData("sync", "--name", "Bad Name!")]
+    [InlineData("init", "--name", "Bad Name!")]
+    [InlineData("tui", "--name", "next-wave")]
     [InlineData("rename")]
     [InlineData("compression", "maybe")]
     [InlineData("info", "{" + "0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10" + "}")]
@@ -57,20 +60,25 @@ public sealed class CliTests : IDisposable
     {
         _a.WriteFile("docs/readme.md", "# hi").WriteFile("notes.txt", "n");
 
-        CliResult created = await RunAsync(_a, "sync");
+        CliResult created = await InitAsync(_a);
         string shareId = ShareIdOf(_a);
-        CliResult cloned = await RunAsync(_b, "sync", shareId);
+        CliResult uploaded = await RunAsync(_a, "sync");
+        CliResult cloned = await RunAsync(_b, "clone", shareId, ".");
         _a.WriteFile("notes.txt", "edited on a");
         CliResult synced = await RunAsync(_a, "sync");
         CliResult pulled = await RunAsync(_b, "sync");
 
         created.ExitCode.ShouldBe(0, created.ToString());
-        created.StdOut.ShouldContain($"({shareId}): 2 files, 5 B");
+        created.StdOut.ShouldContain($"({shareId}). Nothing is uploaded yet.");
+        created.StdOut.ShouldContain("Upload with:    mysync sync (2 files, 5 B)");
         created.StdOut.ShouldContain("Share it with:  mysync clone cli-"); // by name; this test clones by ID
+        uploaded.ExitCode.ShouldBe(0, uploaded.ToString());
+        uploaded.StdOut.ShouldContain("↑ 2 files 5 B");
+        uploaded.StdOut.ShouldContain("committed revision 2"); // 1 is init's empty revision
         cloned.ExitCode.ShouldBe(0, cloned.ToString());
         cloned.StdOut.ShouldContain($"Cloned share {shareId}");
         synced.ExitCode.ShouldBe(0, synced.ToString());
-        synced.StdOut.ShouldContain("committed revision 2");
+        synced.StdOut.ShouldContain("committed revision 3");
         pulled.ExitCode.ShouldBe(0, pulled.ToString());
         _b.Files().ShouldBe(_a.Files());
     }
@@ -82,6 +90,7 @@ public sealed class CliTests : IDisposable
     public async Task Progress_Should_GoToStderr_AsPlainLines_WhenThereIsNoTerminal_EvenInCi(string variable, string value)
     {
         _a.WriteFile("a.txt", "a");
+        (await InitAsync(_a)).ExitCode.ShouldBe(0);
 
         CliResult created = await RunAsync(_a, new Dictionary<string, string?> { [variable] = value }, "sync");
 
@@ -96,15 +105,30 @@ public sealed class CliTests : IDisposable
     {
         _a.WriteFile("a.txt", "a");
 
-        CliResult created = await RunAsync(_a, "sync", "--json");
+        CliResult created = await InitAsync(_a, "--json");
+        CliResult synced = await RunAsync(_a, "sync", "--json");
 
         created.ExitCode.ShouldBe(0, created.ToString());
-        using var json = JsonDocument.Parse(created.StdOut);
-        json.RootElement.GetProperty("command").GetString().ShouldBe("create");
-        json.RootElement.GetProperty("shareId").GetString().ShouldBe(ShareIdOf(_a));
-        json.RootElement.GetProperty("fileCount").GetInt32().ShouldBe(1);
-        json.RootElement.GetProperty("exitCode").GetInt32().ShouldBe(0);
+        using (var json = JsonDocument.Parse(created.StdOut))
+        {
+            json.RootElement.GetProperty("command").GetString().ShouldBe("init");
+            json.RootElement.GetProperty("shareId").GetString().ShouldBe(ShareIdOf(_a));
+            json.RootElement.GetProperty("name").GetString()!.ShouldStartWith("cli-");
+            json.RootElement.GetProperty("revision").GetInt64().ShouldBe(1);
+            json.RootElement.GetProperty("fileCount").GetInt32().ShouldBe(1);
+            json.RootElement.GetProperty("syncCommand").GetString().ShouldBe("mysync sync");
+            json.RootElement.GetProperty("exitCode").GetInt32().ShouldBe(0);
+        }
+
         created.StdErr.ShouldBeEmpty();
+        synced.ExitCode.ShouldBe(0, synced.ToString());
+        using (var json = JsonDocument.Parse(synced.StdOut))
+        {
+            json.RootElement.GetProperty("command").GetString().ShouldBe("sync");
+            json.RootElement.GetProperty("uploaded").GetProperty("files").GetInt32().ShouldBe(1);
+        }
+
+        synced.StdErr.ShouldBeEmpty();
     }
 
     [Fact]
@@ -144,6 +168,7 @@ public sealed class CliTests : IDisposable
             Assert.Skip($"symlinks need Developer Mode on Windows: {exception.Message}");
         }
 
+        (await InitAsync(_a)).ExitCode.ShouldBe(0);
         CliResult created = await RunAsync(_a, "sync");
 
         created.ExitCode.ShouldBe(9, created.ToString());
@@ -161,11 +186,18 @@ public sealed class CliTests : IDisposable
         {
             notEmpty.WriteFile("mine.txt", "mine");
 
-            CliResult intoNonEmpty = await RunAsync(notEmpty, "sync", shareId);
-            CliResult intoAShare = await RunAsync(_b, "sync", shareId);
+            CliResult intoNonEmpty = await RunAsync(notEmpty, "clone", shareId, ".");
+            CliResult intoAShare = await RunAsync(_b, "clone", shareId, ".");
+            CliResult initInAShare = await RunAsync(_b, "init", "--name", "cli-" + Guid.NewGuid().ToString("N")[..12]);
+            CliResult syncNotAShare = await RunAsync(notEmpty, "sync");
 
             intoNonEmpty.ExitCode.ShouldBe(4, intoNonEmpty.ToString());
+            intoNonEmpty.StdErr.ShouldContain("--force");
             intoAShare.ExitCode.ShouldBe(4, intoAShare.ToString());
+            initInAShare.ExitCode.ShouldBe(4, initInAShare.ToString());
+            syncNotAShare.ExitCode.ShouldBe(4, syncNotAShare.ToString());
+            syncNotAShare.StdErr.ShouldContain("mysync init");
+            syncNotAShare.StdErr.ShouldContain("mysync clone <name>");
             notEmpty.Exists(StateFileNames.State).ShouldBeFalse();
         }
         finally
@@ -177,7 +209,7 @@ public sealed class CliTests : IDisposable
     [Fact]
     public async Task CloningAShareThatDoesNotExist_Should_ExitEight()
     {
-        CliResult result = await RunAsync(_b, "sync", Guid.NewGuid().ToString());
+        CliResult result = await RunAsync(_b, "clone", Guid.NewGuid().ToString(), ".");
 
         result.ExitCode.ShouldBe(8, result.ToString());
         result.StdErr.ShouldContain("not found", Case.Insensitive);
@@ -222,7 +254,7 @@ public sealed class CliTests : IDisposable
         string connectionString = string.Join(';', _azure.ConnectionString.Split(';')
             .Select(part => part.StartsWith("AccountKey=", StringComparison.OrdinalIgnoreCase) ? $"AccountKey={wrongKey}" : part));
 
-        CliResult result = await RunAsync(_a, new Dictionary<string, string?> { ["AZURE_STORAGE_CONNECTION_STRING"] = connectionString }, "sync", "--verbose");
+        CliResult result = await RunAsync(_a, new Dictionary<string, string?> { ["AZURE_STORAGE_CONNECTION_STRING"] = connectionString }, "init", "--name", "cli-wrong-key", "--verbose");
 
         result.ExitCode.ShouldBe(8, result.ToString());
         result.StdErr.ShouldContain("rejected the credentials");
@@ -274,16 +306,21 @@ public sealed class CliTests : IDisposable
             _a.WriteFile($"many/{i:D4}.txt", "");
         }
 
+        CliResult created = await InitAsync(_a);
         CliResult refused = await RunAsync(_a, "sync");
 
+        created.ExitCode.ShouldBe(0, created.ToString()); // init uploads nothing, so it doesn't ask
         refused.ExitCode.ShouldBe(2, refused.ToString());
         refused.StdErr.ShouldContain("--yes");
-        _a.Exists(StateFileNames.State).ShouldBeFalse();
+        (await RunAsync(_a, "info", "--json")).StdOut.ShouldContain("\"remoteRevision\": 1");
 
         CliResult confirmed = await RunAsync(_a, "sync", "--yes");
 
         confirmed.ExitCode.ShouldBe(0, confirmed.ToString());
-        confirmed.StdOut.ShouldContain($"): {SyncThreshold + 1} files");
+        confirmed.StdOut.ShouldContain($"↑ {SyncThreshold + 1} files");
+
+        _a.WriteFile("many/one-more.txt", "");
+        (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0, "only the first upload asks");
     }
 
     [Fact]
@@ -299,14 +336,29 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public async Task ADryRunOfANewShare_Should_PreviewIt_AndUploadNothing()
+    public async Task ADryRunAfterInit_Should_PlanEveryFileAsAnUpload_AndUploadNothing()
     {
         _a.WriteFile("a.txt", "12345");
+        (await InitAsync(_a)).ExitCode.ShouldBe(0);
 
         CliResult result = await RunAsync(_a, "sync", "--dry-run");
 
         result.ExitCode.ShouldBe(0, result.ToString());
-        result.StdOut.ShouldContain("would create one from 1 file (5 B)");
+        result.StdOut.ShouldContain("↑ upload (1)");
+        (await RunAsync(_a, "info", "--json")).StdOut.ShouldContain("\"remoteRevision\": 1");
+    }
+
+    [Theory]
+    [InlineData("sync", "next-wave")]
+    [InlineData("sync", "--name", "next-wave")]
+    [InlineData("sync", "--compress")]
+    [InlineData("tui", "--compress")]
+    public async Task TheOldWaysToCreateOrClone_Should_ExitTwo_SayingWhatReplacedThem(params string[] arguments)
+    {
+        CliResult result = await CliProcess.RunAsync(_a.Path, new Dictionary<string, string?>(), arguments);
+
+        result.ExitCode.ShouldBe(2, result.ToString());
+        result.StdErr.ShouldContain(arguments.Contains("next-wave") && !arguments.Contains("--name") ? "mysync clone next-wave" : "mysync init");
         _a.Exists(StateFileNames.State).ShouldBeFalse();
     }
 
@@ -330,7 +382,7 @@ public sealed class CliTests : IDisposable
         using var described = JsonDocument.Parse(info.StdOut);
         described.RootElement.GetProperty("openConflicts").GetInt32().ShouldBe(1);
         described.RootElement.GetProperty("accountName").GetString().ShouldBe(_azure.AccountName);
-        described.RootElement.GetProperty("remoteRevision").GetInt64().ShouldBe(2);
+        described.RootElement.GetProperty("remoteRevision").GetInt64().ShouldBe(3); // init, the first sync, a's edit
         _b.ReadText(StateFileNames.State).ShouldBe(stateBefore);
     }
 
@@ -667,9 +719,10 @@ public sealed class CliTests : IDisposable
             _a.WriteFile(path, content);
         }
 
+        (await InitAsync(_a)).ExitCode.ShouldBe(0);
         (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0);
         string shareId = ShareIdOf(_a);
-        (await RunAsync(_b, "sync", shareId)).ExitCode.ShouldBe(0);
+        (await RunAsync(_b, "clone", shareId, ".")).ExitCode.ShouldBe(0);
         return shareId;
     }
 
@@ -678,6 +731,7 @@ public sealed class CliTests : IDisposable
     {
         _ = _azure.PublishConnectionString; // skips (or fails in CI) without a publishing account
         _a.WriteFile("docs/readme.md", "# hi");
+        (await InitAsync(_a)).ExitCode.ShouldBe(0);
         (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0);
         Dictionary<string, string?> publishing = new()
         {
@@ -756,11 +810,12 @@ public sealed class CliTests : IDisposable
         _a.WriteFile("docs/readme.md", "# hi").WriteFile("notes.txt", "n");
         using TempShareFolder c = new();
 
-        CliResult created = await RunAsync(_a, "sync", "--name", "next-wave");
+        CliResult created = await RunAsync(_a, "init", "--name", "next-wave");
         string shareId = ShareIdOf(_a);
         created.ExitCode.ShouldBe(0, created.ToString());
-        created.StdOut.ShouldContain($"Created share next-wave ({shareId}): 2 files,");
+        created.StdOut.ShouldContain($"Created share next-wave ({shareId}). Nothing is uploaded yet.");
         created.StdOut.ShouldContain("Share it with:  mysync clone next-wave");
+        (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0);
 
         CliResult listed = await RunAsync(_b, "shares");
         listed.ExitCode.ShouldBe(0, listed.ToString());
@@ -780,7 +835,7 @@ public sealed class CliTests : IDisposable
             document.RootElement.GetProperty("exitCode").GetInt32().ShouldBe(0);
         }
 
-        CliResult cloned = await RunAsync(_b, "sync", "next-wave");
+        CliResult cloned = await RunAsync(_b, "clone", "next-wave", ".");
         cloned.ExitCode.ShouldBe(0, cloned.ToString());
         cloned.StdOut.ShouldContain($"Cloned share next-wave ({shareId})");
         _b.ReadText("docs/readme.md").ShouldBe("# hi");
@@ -792,8 +847,8 @@ public sealed class CliTests : IDisposable
 
         CliResult renamed = await RunAsync(_a, "rename", "renamed-wave");
         renamed.ExitCode.ShouldBe(0, renamed.ToString());
-        (await RunAsync(c, "sync", "next-wave")).ExitCode.ShouldBe(8);
-        CliResult byNewName = await RunAsync(c, "sync", "renamed-wave");
+        (await RunAsync(c, "clone", "next-wave", ".")).ExitCode.ShouldBe(8);
+        CliResult byNewName = await RunAsync(c, "clone", "renamed-wave", ".");
         byNewName.ExitCode.ShouldBe(0, byNewName.ToString());
 
         CliResult deleted = await RunAsync(c, "delete", "renamed-wave", "--yes");
@@ -803,24 +858,42 @@ public sealed class CliTests : IDisposable
 
         using TempShareFolder again = new();
         again.WriteFile("new.txt", "new");
-        (await RunAsync(again, "sync", "--name", "next-wave")).ExitCode.ShouldBe(0);
-        (await RunAsync(again, "sync", "--name", "renamed-wave")).StdErr.ShouldContain("--name is ignored");
+        (await RunAsync(again, "init", "--name", "next-wave")).ExitCode.ShouldBe(0);
+        CliResult twice = await RunAsync(again, "init", "--name", "renamed-wave");
+        twice.ExitCode.ShouldBe(4, twice.ToString());
+        twice.StdErr.ShouldContain("already share");
     }
 
     [Fact]
-    public async Task ANewShare_Should_NeedAName_AndSuggestOne_UploadingNothingWithout()
+    public async Task Init_WithoutAName_Should_NameTheShareAfterTheFolder_AndUploadNothing()
     {
         using TempShareFolder parent = new();
         string folder = Path.Combine(parent.Path, "Q3 Reports");
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "a", TestContext.Current.CancellationToken);
 
-        CliResult result = await CliProcess.RunAsync(folder, Environment(), "sync");
+        CliResult result = await CliProcess.RunAsync(folder, Environment(), "init");
+
+        result.ExitCode.ShouldBe(0, result.ToString());
+        result.StdOut.ShouldContain("Created share q3-reports (");
+        result.StdOut.ShouldContain("Upload with:    mysync sync (1 file, 1 B)");
+        File.Exists(Path.Combine(folder, StateFileNames.State)).ShouldBeTrue();
+        (await RunAsync(_b, "shares")).StdOut.ShouldMatch("q3-reports +[0-9a-f-]{36}");
+        (await CliProcess.RunAsync(folder, Environment(), "status")).StdOut.ShouldContain("a.txt");
+    }
+
+    [Fact]
+    public async Task AFolderNameThatMakesNoShareName_Should_AskForOne_ExitTwo()
+    {
+        using TempShareFolder parent = new();
+        string folder = Path.Combine(parent.Path, "x");
+        Directory.CreateDirectory(folder);
+
+        CliResult result = await CliProcess.RunAsync(folder, Environment(), "init");
 
         result.ExitCode.ShouldBe(2, result.ToString());
-        result.StdErr.ShouldContain("A new share needs a name: mysync sync --name q3-reports");
+        result.StdErr.ShouldContain("mysync init --name <name>");
         File.Exists(Path.Combine(folder, StateFileNames.State)).ShouldBeFalse();
-        (await RunAsync(_b, "shares")).StdOut.ShouldContain("No named shares yet");
     }
 
     [Fact]
@@ -828,9 +901,9 @@ public sealed class CliTests : IDisposable
     {
         _a.WriteFile("a.txt", "a");
         _b.WriteFile("b.txt", "b");
-        (await RunAsync(_a, "sync", "--name", "contested")).ExitCode.ShouldBe(0);
+        (await RunAsync(_a, "init", "--name", "contested")).ExitCode.ShouldBe(0);
 
-        CliResult taken = await RunAsync(_b, "sync", "--name", "contested", "--json");
+        CliResult taken = await RunAsync(_b, "init", "--name", "contested", "--json");
 
         taken.ExitCode.ShouldBe(4, taken.ToString());
         using var document = JsonDocument.Parse(taken.StdOut);
@@ -855,7 +928,7 @@ public sealed class CliTests : IDisposable
             TestContext.Current.CancellationToken);
 
         (await RunAsync(_a, "shares")).StdOut.ShouldMatch($"half-made +{shareId}");
-        CliResult clone = await RunAsync(_b, "sync", "half-made");
+        CliResult clone = await RunAsync(_b, "clone", "half-made", ".");
         clone.ExitCode.ShouldBe(8, clone.ToString());
         clone.StdErr.ShouldContain("was never finished");
         clone.StdErr.ShouldContain("mysync delete half-made --yes");
@@ -872,9 +945,12 @@ public sealed class CliTests : IDisposable
         string log = string.Concat(Enumerable.Range(0, 3000).Select(i => $"2026-11-22 INFO request {i} served\n"));
         _a.WriteFile("app.log", log);
 
-        CliResult created = await RunAsync(_a, "sync", "--name", "cli-logs-" + Guid.NewGuid().ToString("N")[..8], "--compress");
+        CliResult created = await RunAsync(_a, "init", "--name", "cli-logs-" + Guid.NewGuid().ToString("N")[..8], "--compress");
         created.ExitCode.ShouldBe(0, created.ToString());
-        created.StdOut.ShouldMatch(@"files?, [0-9.]+ KB \(sent [0-9.]+ (KB|B), compressed\)");
+        created.StdOut.ShouldContain("(compression on)");
+        CliResult firstSync = await RunAsync(_a, "sync");
+        firstSync.ExitCode.ShouldBe(0, firstSync.ToString());
+        firstSync.StdOut.ShouldMatch(@"↑ 1 file [0-9.]+ KB \(sent [0-9.]+ (KB|B)\)");
 
         CliResult shown = await RunAsync(_a, "compression");
         shown.StdOut.ShouldContain("Compression is on (gzip) for cli-logs-");
@@ -883,10 +959,6 @@ public sealed class CliTests : IDisposable
         {
             info.RootElement.GetProperty("compression").GetString().ShouldBe("gzip");
         }
-
-        CliResult ignored = await RunAsync(_a, "sync", "--compress");
-        ignored.ExitCode.ShouldBe(0, ignored.ToString());
-        ignored.StdErr.ShouldContain("--compress is ignored: compression is a setting of the share. Turn it on with: mysync compression on");
 
         _a.WriteFile("app.log", log + "more\n");
         CliResult synced = await RunAsync(_a, "sync", "--json");
@@ -913,7 +985,8 @@ public sealed class CliTests : IDisposable
     public async Task AStoredFileInAnEncodingThisMysyncDoesntKnow_Should_ExitEight_AndSayUpgrade()
     {
         _a.WriteFile("data.log", string.Concat(Enumerable.Repeat("line\n", 500)));
-        (await RunAsync(_a, "sync", "--name", "cli-enc-" + Guid.NewGuid().ToString("N")[..8], "--compress")).ExitCode.ShouldBe(0);
+        (await RunAsync(_a, "init", "--name", "cli-enc-" + Guid.NewGuid().ToString("N")[..8], "--compress")).ExitCode.ShouldBe(0);
+        (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0);
         Azure.Storage.Blobs.BlobContainerClient container = new(_azure.ConnectionString, _container);
         string blob = MySync.Domain.Storage.ShareLayout.For(MySync.Domain.Shares.ShareReference.Parse(ShareIdOf(_a)).Value.Id!)
             .ObjectBlob(ManifestBuilder.HashOf(string.Concat(Enumerable.Repeat("line\n", 500))));
@@ -933,21 +1006,13 @@ public sealed class CliTests : IDisposable
         ["MYSYNC_CONTAINER"] = _container,
     };
 
-    /// <summary>
-    /// Runs mysync in <paramref name="folder"/>. A bare <c>sync</c> in a folder that isn't a share yet
-    /// gets a unique <c>--name</c>, as a person would type one; the name tests call the process directly.
-    /// </summary>
+    /// <summary><c>mysync init</c> in <paramref name="folder"/> with a unique name, as a person would type one (the test folders' own names aren't share names).</summary>
+    private Task<CliResult> InitAsync(TempShareFolder folder, params string[] arguments) =>
+        RunAsync(folder, ["init", "--name", "cli-" + Guid.NewGuid().ToString("N")[..12], .. arguments]);
+
+    /// <summary>Runs mysync in <paramref name="folder"/> against this test's container.</summary>
     private Task<CliResult> RunAsync(TempShareFolder folder, Dictionary<string, string?> overrides, params string[] arguments)
     {
-        bool creates = arguments.Length > 0 && arguments[0] == "sync"
-            && !arguments.Skip(1).Any(argument => !argument.StartsWith('-'))
-            && !arguments.Contains("--name")
-            && !File.Exists(Path.Combine(folder.Path, StateFileNames.State));
-        if (creates)
-        {
-            arguments = [.. arguments, "--name", "cli-" + Guid.NewGuid().ToString("N")[..12]];
-        }
-
         Dictionary<string, string?> environment = new()
         {
             ["AZURE_STORAGE_CONNECTION_STRING"] = _azure.ConnectionString,

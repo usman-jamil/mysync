@@ -39,7 +39,7 @@ public class ConcurrencyAndRecoveryTests
 
         SyncReport report = (await a.SyncAsync()).ShouldSucceed();
 
-        report.Revision.ShouldBe(Rev(3)); // b committed 2, a re-planned and committed 3
+        report.Revision.ShouldBe(Rev(4)); // init 1, a 2, b committed 3, a re-planned and committed 4
         a.Files().ShouldBe(new Dictionary<string, string> { ["a.txt"] = "a's edit", ["b.txt"] = "b's edit" });
         Manifest head = await world.HeadAsync(shareId);
         head.UpdatedBy.ShouldBe("usman@DEV-LAPTOP");

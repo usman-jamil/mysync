@@ -6,8 +6,8 @@ using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Abstractions.Storage;
 using MySync.Application.Shares.Clone;
 using MySync.Application.Shares.CloneInto;
-using MySync.Application.Shares.Create;
 using MySync.Application.Shares.Delete;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Manifests;
 using MySync.Domain.Shares;
@@ -45,7 +45,7 @@ public sealed class DiskCloneTests : IDisposable
             .WriteFile("scripts/deploy.sh", "#!/bin/sh\necho hi\n", OldMtime, executable: true)
             .WriteFile("z.txt", "last", OldMtime)
             .CreateDirectory("empty");
-        return Ok(await Send<CreateShareCommand, CreateShareResponse>(_laptop, new CreateShareCommand(ShareName.Create(_name).Value))).ShareId;
+        return Ok(await CreateAsync(_laptop, new InitShareCommand(ShareName.Create(_name).Value))).ShareId;
     }
 
     private Task<Result<CloneIntoFolderResponse>> CloneAsync(CloneIntoFolderCommand command, CancellationToken? cancellationToken = null) =>
@@ -196,8 +196,42 @@ public sealed class DiskCloneTests : IDisposable
         Error error = (await CloneAsync(new CloneIntoFolderCommand(ByName))).Error;
 
         error.Code.ShouldBe("Shares.FolderNotEmpty");
-        error.Description.ShouldContain("mysync sync <share> --force");
+        error.Description.ShouldContain("pass --force");
         Directory.EnumerateFileSystemEntries(_work.Combine(_name)).Select(Path.GetFileName).ShouldBe(["mine.txt"]);
+    }
+
+    [Fact]
+    public async Task Force_Should_MergeAFolderWithFiles_WithTheShare_OverwritingNothing()
+    {
+        ShareId shareId = await CreateShareAsync();
+        _work.WriteFile($"{_name}/mine.txt", "mine").WriteFile($"{_name}/z.txt", "my own z");
+
+        CloneIntoFolderResponse cloned = Ok(await CloneAsync(new CloneIntoFolderCommand(ByName, Force: true)));
+
+        cloned.CreatedFolder.ShouldBeFalse();
+        cloned.Report.Conflicts.Select(conflict => conflict.Path.Value).ShouldBe(["z.txt"]);
+        TempShareFolderView folder = new(cloned.Folder);
+        folder.Files()["mine.txt"].ShouldBe("mine");
+        folder.Files()["z.txt"].ShouldBe("my own z");
+        folder.Files()["docs/readme.md"].ShouldBe("# readme");
+        (await _store.GetManifestAsync(shareId, Ct)).Value!.Manifest.Entries.Keys.Select(path => path.Value).ShouldContain("mine.txt");
+    }
+
+    [Fact]
+    public async Task AFailingForcedClone_Should_KeepEveryFile_AndRemoveOnlyMysyncsOwn()
+    {
+        await CreateShareAsync();
+        _work.WriteFile("config/mine.txt", "mine");
+        FailTheStateWriteOnLastDownload(_work.Combine("config"));
+        CloneCleanUpReport? cleanUp = null;
+
+        (await CloneAsync(new CloneIntoFolderCommand(ByName, "config", Parallelism: 1, CleanedUp: report => cleanUp = report, Force: true))).IsFailure.ShouldBeTrue();
+
+        TempShareFolderView folder = new(_work.Combine("config"));
+        folder.Files()["mine.txt"].ShouldBe("mine");
+        folder.Files().Keys.ShouldContain("docs/readme.md"); // downloaded before the failure, and left in place
+        File.Exists(_work.Combine(Path.Combine("config", StateFileNames.State))).ShouldBeFalse();
+        cleanUp!.FolderRemoved.ShouldBeFalse();
     }
 
     [Fact]
@@ -527,6 +561,13 @@ public sealed class DiskCloneTests : IDisposable
         _laptop.Dispose();
         _work.Dispose();
     }
+
+    /// <summary>A share made from <paramref name="folder"/>: init, then the first sync.</summary>
+    private Task<Result<CreatedShare>> CreateAsync(TempShareFolder folder, InitShareCommand command) =>
+        CreatedShare.InitAndSyncAsync(
+            init => Send<InitShareCommand, InitShareResponse>(folder, init),
+            sync => Send<RunSyncCommand, SyncReport>(folder, sync),
+            command);
 
     private Task<Result<TResponse>> Send<TCommand, TResponse>(TempShareFolder folder, TCommand command, CancellationToken? cancellationToken = null)
         where TCommand : ICommand<TResponse> => Send<TCommand, TResponse>(folder.Path, command, cancellationToken);

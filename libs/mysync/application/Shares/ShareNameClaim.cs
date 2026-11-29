@@ -7,7 +7,7 @@ namespace MySync.Application.Shares;
 
 /// <summary>
 /// Claiming a new share's name (CLAUDE.md §6a): the conditional create is the uniqueness check.
-/// Shared by <c>sync --name</c> and <c>tui --name</c>.
+/// Used by <c>mysync init</c>.
 /// </summary>
 internal static class ShareNameClaim
 {

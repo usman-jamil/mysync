@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using ConsoleAppFramework;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,16 +24,14 @@ namespace MySync.Cli.Commands;
 internal sealed class TuiCommands(CommandRunner runner, IServiceProvider services, SwitchableLogSink logSink)
 {
     /// <summary>
-    /// Open the terminal interface for this folder: every file's status; rescan, sync, conflicts
-    /// and push, with live progress.
+    /// Open the terminal interface for this folder, which must already be a share ('mysync init'
+    /// or 'mysync clone' first): every file's status; rescan, sync, conflicts and push, with live progress.
     /// </summary>
-    /// <param name="name">In a folder that isn't a share yet: create an empty one with this name first.</param>
-    /// <param name="compress">With --name: the new share stores its files compressed.</param>
     /// <param name="ascii">Draw with ASCII symbols only (automatic when the output isn't UTF-8).</param>
     /// <param name="noColor">No colours (NO_COLOR does the same); bold and reverse video only.</param>
     /// <param name="cancellationToken">Ctrl+C.</param>
     [Command("tui")]
-    public Task<int> Tui(string? name = null, bool compress = false, bool ascii = false, bool noColor = false, CancellationToken cancellationToken = default) =>
+    public Task<int> Tui(bool ascii = false, bool noColor = false, CancellationToken cancellationToken = default) =>
         runner.RunAsync(async () =>
         {
             if (Console.IsInputRedirected || Console.IsOutputRedirected)
@@ -53,7 +50,7 @@ internal sealed class TuiCommands(CommandRunner runner, IServiceProvider service
                 return runner.Fail(settings.Error);
             }
 
-            // One interface per folder, taken before a share is created, so two can't both create one.
+            // One interface per folder.
             Result<IAsyncDisposable> locked = await services.GetRequiredService<IInterfaceLock>().AcquireAsync(cancellationToken);
             if (locked.IsFailure)
             {
@@ -62,66 +59,21 @@ internal sealed class TuiCommands(CommandRunner runner, IServiceProvider service
 
             await using IAsyncDisposable held = locked.Value;
 
-            Result<ImmutableArray<string>> started = await PrepareShareAsync(name, compress, cancellationToken);
-            if (started.IsFailure)
+            Result<FolderPreview> folder = await runner.QueryAsync<PreviewFolderQuery, FolderPreview>(new PreviewFolderQuery(CountFiles: false), cancellationToken);
+            if (folder.IsFailure)
             {
-                int failed = runner.Fail(started.Error);
-                if (started.Error.Code == "Shares.NameRequired")
-                {
-                    ConsoleOutput.Info("To work on an existing share instead, run mysync clone <name> first, then mysync tui in its folder.");
-                }
-
-                return failed;
+                return runner.Fail(folder.Error);
             }
 
-            return await RunScreenAsync(ascii, noColor, started.Value, cancellationToken);
+            if (folder.Value.ShareId is null)
+            {
+                return runner.Fail(ShareErrors.NotAShare());
+            }
+
+            return await RunScreenAsync(ascii, noColor, cancellationToken);
         }, cancellationToken);
 
-    /// <returns>Notes for the activity list (ignored options, a new share).</returns>
-    private async Task<Result<ImmutableArray<string>>> PrepareShareAsync(string? name, bool compress, CancellationToken cancellationToken)
-    {
-        Result<NewSharePreview> preview = await runner.QueryAsync<PreviewNewShareQuery, NewSharePreview>(new PreviewNewShareQuery(CountFiles: false), cancellationToken);
-        if (preview.IsFailure)
-        {
-            return Result.Failure<ImmutableArray<string>>(preview.Error);
-        }
-
-        if (preview.Value.ExistingShareId is not null)
-        {
-            List<string> notes = [];
-            if (name is not null)
-            {
-                notes.Add($"--name is ignored: this folder is already a share. To rename it: mysync rename {name}");
-            }
-
-            if (compress)
-            {
-                notes.Add("--compress is ignored: compression is a setting of the share. Turn it on with: mysync compression on");
-            }
-
-            return Result.Success<ImmutableArray<string>>([.. notes]);
-        }
-
-        if (name is null)
-        {
-            string folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(Environment.CurrentDirectory));
-            return Result.Failure<ImmutableArray<string>>(ShareErrors.NameRequired(ShareName.SuggestFrom(folder)));
-        }
-
-        Result<ShareName> shareName = ShareName.Create(name);
-        if (shareName.IsFailure)
-        {
-            return Result.Failure<ImmutableArray<string>>(shareName.Error);
-        }
-
-        Result<InitializeEmptyShareResponse> created = await runner.SendAsync<InitializeEmptyShareCommand, InitializeEmptyShareResponse>(
-            new InitializeEmptyShareCommand(shareName.Value, compress), cancellationToken);
-        return created.IsFailure
-            ? Result.Failure<ImmutableArray<string>>(created.Error)
-            : Result.Success<ImmutableArray<string>>([$"Created the share {created.Value.Name} ({created.Value.ShareId}). Nothing is uploaded until you press s."]);
-    }
-
-    private async Task<int> RunScreenAsync(bool ascii, bool noColor, ImmutableArray<string> notes, CancellationToken cancellationToken)
+    private async Task<int> RunScreenAsync(bool ascii, bool noColor, CancellationToken cancellationToken)
     {
         IMachineIdentity machine = services.GetRequiredService<IMachineIdentity>();
         ColorDepth colors = TerminalDetection.Colors(Environment.GetEnvironmentVariable, noColor, OperatingSystem.IsWindows());
@@ -133,7 +85,7 @@ internal sealed class TuiCommands(CommandRunner runner, IServiceProvider service
             machine.Name,
             SyncCommands.LargeFileCount,
             SyncCommands.LargeTotalBytes,
-            notes);
+            []);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>

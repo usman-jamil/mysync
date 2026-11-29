@@ -166,8 +166,8 @@ public class ShareNameTests
     {
         ShareName name = Ok(ShareName.Create("next-wave"));
 
-        ShareErrors.NameRequired(name).Description.ShouldBe("A new share needs a name: mysync sync --name next-wave");
-        ShareErrors.NameRequired(null).Description.ShouldBe("A new share needs a name: mysync sync --name <name>");
+        ShareErrors.NameRequired(name).Description.ShouldBe("A new share needs a name: mysync init --name next-wave");
+        ShareErrors.NameRequired(null).Description.ShouldBe("This folder's name doesn't make a share name. Give one: mysync init --name <name>");
         ShareErrors.NameRequired(null).Type.ShouldBe(ErrorType.Validation);
         ShareErrors.InvalidName("x").Type.ShouldBe(ErrorType.Validation);
         ShareErrors.NameTaken(name, Share()).Type.ShouldBe(ErrorType.Conflict);

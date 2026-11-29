@@ -1,6 +1,6 @@
 using MySync.Application.Abstractions.Progress;
 using MySync.Application.Session;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Application.UnitTests.TestSupport;
 using MySync.Domain.Paths;
@@ -24,7 +24,7 @@ public class FolderSessionTests
         SyncWorld world = new();
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
         laptop.Folder.WriteFile("docs/readme.md", "# readme").WriteFile("app.yml", "port: 80");
-        ShareId shareId = (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("team").Value))).ShouldSucceed().ShareId;
+        ShareId shareId = (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("team").Value))).ShouldSucceed().ShareId;
         Machine b = world.Machine("ali@SERVER01");
         (await b.CloneAsync("team")).ShouldSucceed();
         return (world, laptop, b, shareId);
@@ -137,7 +137,7 @@ public class FolderSessionTests
             laptop.Folder.WriteFile($"f{i:00}.txt", $"{i}");
         }
 
-        (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("team").Value))).ShouldSucceed();
+        (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("team").Value))).ShouldSucceed();
         for (int i = 0; i < 12; i++)
         {
             laptop.Folder.Remove($"f{i:00}.txt");

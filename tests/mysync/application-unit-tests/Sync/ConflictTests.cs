@@ -31,7 +31,7 @@ public class ConflictTests
         conflict.Path.Value.ShouldBe("report.xlsx");
         conflict.Kind.ShouldBe(ConflictKind.ModifyModify);
         conflict.RemoteUpdatedBy.ShouldBe("usman@DEV-LAPTOP");
-        conflict.RemoteRevision.ShouldBe(Rev(2));
+        conflict.RemoteRevision.ShouldBe(Rev(3));
 
         b.Folder.ReadText("report.xlsx").ShouldBe("b's edit");
         Manifest head = await world.HeadAsync(shareId);

@@ -1,5 +1,5 @@
 using MySync.Application.Shares.Clone;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Application.UnitTests.TestSupport;
 using MySync.Domain.Manifests;
@@ -9,6 +9,8 @@ using MySync.Testing;
 using SharedKernel;
 using Shouldly;
 using Xunit;
+
+using static MySync.Application.UnitTests.Sync.RunSyncTests;
 
 namespace MySync.Application.UnitTests.Shares;
 
@@ -23,7 +25,7 @@ public class CloneShareTests
         SyncWorld world = new();
         Machine a = world.Machine("a");
         a.Folder.WriteFile("docs/readme.md", "# hi", mtimeUtc: OldMtime).WriteFile("run.sh", "#!/bin/sh", executable: true).AddDirectory("logs");
-        CreateShareResponse created = (await a.CreateAsync()).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync()).ShouldSucceed();
         Machine b = world.Machine("b");
 
         SyncReport report = (await b.CloneAsync(created.ShareId)).ShouldSucceed();
@@ -34,7 +36,7 @@ public class CloneShareTests
         b.Folder.MtimeOf("docs/readme.md").ShouldBe(OldMtime);
         report.Downloaded.ShouldBe(new TransferTotals(2, 13));
         report.Committed.ShouldBeFalse();
-        report.Revision.ShouldBe(Revision.Initial);
+        report.Revision.ShouldBe(Rev(2));
         b.State.State!.Base.ShouldBe((await world.HeadAsync(created.ShareId)).Entries);
         b.State.State.HashCache.Count.ShouldBe(2);
         b.Folder.StagedFileCount.ShouldBe(0);
@@ -44,7 +46,7 @@ public class CloneShareTests
     public async Task Clone_Should_Refuse_ANonEmptyFolder()
     {
         SyncWorld world = new();
-        CreateShareResponse created = (await world.Machine("a").CreateAsync()).ShouldSucceed();
+        CreatedShare created = (await world.Machine("a").CreateAsync()).ShouldSucceed();
         Machine b = world.Machine("b");
         b.Folder.WriteFile("mine.txt", "mine");
 
@@ -56,7 +58,7 @@ public class CloneShareTests
     public async Task Clone_Should_IgnoreOsClutter_WhenCheckingTheFolderIsEmpty()
     {
         SyncWorld world = new();
-        CreateShareResponse created = (await world.Machine("a").WriteAndCreate("a.txt", "a")).ShouldSucceed();
+        CreatedShare created = (await world.Machine("a").WriteAndCreate("a.txt", "a")).ShouldSucceed();
         Machine b = world.Machine("b");
         b.Folder.WriteFile(".DS_Store", "finder").WriteFile("Thumbs.db", "explorer");
         b.IgnoreRules.Matcher = new PathListIgnoreMatcher(".DS_Store", "Thumbs.db");
@@ -71,7 +73,7 @@ public class CloneShareTests
     {
         SyncWorld world = new();
         Machine a = world.Machine("a");
-        CreateShareResponse created = (await a.CreateAsync()).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync()).ShouldSucceed();
 
         (await a.CloneAsync(ShareId.New())).ShouldFail().ShouldBe(ShareErrors.AlreadyAShare(created.ShareId));
     }
@@ -100,7 +102,7 @@ public class CloneShareTests
     public async Task CloneWithForce_Should_MergeLocalFiles_WithoutOverwritingAnything()
     {
         SyncWorld world = new();
-        CreateShareResponse created = (await world.Machine("a")
+        CreatedShare created = (await world.Machine("a")
             .WriteAndCreate(("same.txt", "same"), ("different.txt", "theirs"), ("remote-only.txt", "r"))).ShouldSucceed();
         Machine b = world.Machine("b");
         b.Folder.WriteFile("same.txt", "same").WriteFile("different.txt", "mine").WriteFile("local-only.txt", "l");
@@ -119,10 +121,10 @@ public class CloneShareTests
 
 internal static class CreateExtensions
 {
-    public static Task<Result<CreateShareResponse>> WriteAndCreate(this Machine machine, string path, string content) =>
+    public static Task<Result<CreatedShare>> WriteAndCreate(this Machine machine, string path, string content) =>
         machine.WriteAndCreate((path, content));
 
-    public static Task<Result<CreateShareResponse>> WriteAndCreate(this Machine machine, params (string Path, string Content)[] files)
+    public static Task<Result<CreatedShare>> WriteAndCreate(this Machine machine, params (string Path, string Content)[] files)
     {
         foreach ((string path, string content) in files)
         {

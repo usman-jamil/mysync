@@ -29,9 +29,9 @@ no server: shared state lives in the container or bucket, and each folder's own 
 `.mysynctool` file inside it.
 
 ```text
-mysync sync --name next-wave   # in a folder: create a new share called next-wave
+mysync init                    # in a folder called next-wave: make it a new, empty share named next-wave
+mysync sync                    # upload the folder; from then on, two-way sync
 mysync clone next-wave         # on another machine: clone it into a new folder, ./next-wave
-mysync sync                    # from then on, in either folder: two-way sync
 ```
 
 - **Two-way and hash-based.** Changes are found by SHA-256, not timestamps. An executable-bit change syncs too.
@@ -234,7 +234,7 @@ export MYSYNC_S3_REGION=eu-west-1
 
 - **Credentials come from the standard AWS chain**, as for the `aws` CLI, and mysync never asks for them or stores them. In order: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (with `AWS_SESSION_TOKEN` for temporary keys); the profile `AWS_PROFILE` names (or `default`) in `~/.aws/config` and `~/.aws/credentials`, including **SSO** profiles (run `aws sso login` first) and assumed-role profiles; web identity (`AWS_WEB_IDENTITY_TOKEN_FILE`); the ECS task role; the **EC2 instance role**. On an EC2 server, attach a role with the policy from the guide and set no keys at all.
 - **Off EC2, with no credentials anywhere,** mysync looks at the instance metadata endpoint last, which fails within about a second. Set `AWS_EC2_METADATA_DISABLED=true` to skip it.
-- **The bucket must exist** and be in `MYSYNC_S3_REGION`. mysync never creates or configures buckets. The first `sync --name` checks the bucket's region.
+- **The bucket must exist** and be in `MYSYNC_S3_REGION`. mysync never creates or configures buckets. The first `init` checks the bucket's region.
 - **The layout is the same as on Azure:** `shares/<id>/…` and `aliases/<name>` in the bucket. `MYSYNC_CONTAINER` is Azure-only.
 - **Leave versioning off** on the shares bucket, so `mysync delete` removes data for good. With versioning on, old versions stay until a lifecycle rule or you remove them, and `delete` warns how many are left.
 - **Upload size:** files up to 5 TiB (S3's object limit). Compressed uploads, whose length isn't known until they end, go up to about 4.8 TiB. Beyond that the upload fails with a clear error and nothing is stored. Each upload holds one part (16 MiB, more for very large files) in memory.
@@ -258,13 +258,17 @@ export MYSYNC_S3_REGION=eu-west-1
 ```bash
 # Machine A, in the folder you want to share
 cd ~/projects/report
-mysync sync --name q3-report
-#   Created share q3-report (0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10): 142 files, 38.2 MB
+mysync init --name q3-report         # without --name, the share is named after the folder (report)
+#   Created share q3-report (0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10). Nothing is uploaded yet.
+#   Upload with:    mysync sync (142 files, 38.2 MB)
 #   Share it with:  mysync clone q3-report
+mysync sync
+#   ↑ 142 files 38.2 MB  ↓ 0 files 0 B  ✗ 0 deleted
+#   Synced (committed revision 2)
 
 # Machine B: a new folder is created for the share
 mysync clone q3-report
-#   Cloned share q3-report (0b6f3c1e-…) into ./q3-report (revision 1)
+#   Cloned share q3-report (0b6f3c1e-…) into ./q3-report (revision 2)
 #   Next:  cd q3-report
 cd q3-report
 
@@ -272,16 +276,17 @@ cd q3-report
 mysync sync
 ```
 
+Like git, a folder starts working with a share in exactly one of two ways: **`mysync init`** makes it a new share, **`mysync clone`** gets an existing one. `mysync sync` (and `status`, `tui`, …) then only run in such a folder; elsewhere they say to run one of the two.
+
 Each `mysync sync` uploads what changed here and downloads what changed there. It runs only when you run it; there is no background process.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `mysync sync --name <name>` | Create a share from this folder, with that name. |
-| `mysync sync` | Two-way sync this folder's share. |
-| `mysync clone <name> [<folder>]` | Clone a share, by its name or share ID, into a new folder named after it (or `<folder>`), created for it. If the clone fails or is cancelled, what it created is removed again. |
-| `mysync sync <name>` | Clone a share into this (empty) folder. Still works exactly as before; `--force` merges a folder that already has files. |
+| `mysync init [--name <name>]` | Make this folder a new, empty share, named after the folder unless `--name` is given. Nothing is uploaded until the next `sync`. |
+| `mysync clone <name> [<folder>]` | Clone a share, by its name or share ID, into a new folder named after it (or `<folder>`; `.` for this one), created for it. `--force` merges a folder that already has files. If the clone fails or is cancelled, what it created is removed again. |
+| `mysync sync` | Two-way sync this folder with its share (after `init` or `clone`). |
 | `mysync shares` | List every named share: its name and share ID. |
 | `mysync rename <name>` | Give this folder's share a new name (or a first one, for a share from an older version). |
 | `mysync compression [on\|off]` | Show the share's compression setting, or turn it on or off for files uploaded from now on. `--share <name>` for another share. |
@@ -301,15 +306,23 @@ Each `mysync sync` uploads what changed here and downloads what changed there. I
 | `mysync update` | Update mysync itself to the latest release, verified before it replaces anything. |
 | `mysync self-check` | Check this binary works on this machine. |
 
+Options for `init`:
+
+- `--name <name>`: the share's name. Without it, the name is made from the folder's name (`Q3 Reports` becomes `q3-reports`); if that can't be a share name, `init` asks for `--name`.
+- `--compress`: store the share's files compressed. See [Compression](#compression).
+- `--force`: allow your home folder or a drive root.
+
 Options for `sync`:
 
 - `-n, --dry-run`: show the plan without changing anything.
 - `--no-delete`: delete nothing, here or in the share; deletions wait for a later run.
 - `--allow-mass-delete`: see [Safety checks](#safety-checks).
-- `-y, --yes`: don't ask before creating a large share.
-- `--name <name>`: the new share's name (required when creating one; ignored, with a warning, in a folder that's already a share).
-- `--compress`: when creating a share, store its files compressed. See [Compression](#compression).
-- `--force`: create a share in your home folder or a drive root, or clone into a folder that isn't empty.
+- `-y, --yes`: don't ask before the first upload of a large folder (over 1,000 files or 1 GB).
+
+Options for `clone`: `--force`, to clone into a folder that already has files. They are merged with the share against nothing: the same content is kept, different content is a conflict, files only here are uploaded. Nothing is overwritten, and after a failed clone every file stays.
+
+> [!NOTE]
+> **Changed in 0.14:** `mysync sync --name <name>` and `mysync sync <share>` are gone. Use `mysync init --name <name>` (then `mysync sync`) and `mysync clone <share>`. The old forms exit 2 and say what to run instead.
 
 Options for `resolve`: `--all`, `-n, --dry-run`.
 
@@ -331,9 +344,9 @@ Every command also takes:
 
 ## Names
 
-Every share has a name, like `q3-report`, so you can type `mysync sync q3-report` on a server instead of a long share ID. Anywhere mysync asks for a share (`sync`, `info`, `delete`, `--share`), the name and the share ID both work.
+Every share has a name, like `q3-report`, so you can type `mysync clone q3-report` on a server instead of a long share ID. Anywhere mysync asks for a share (`clone`, `info`, `delete`, `push`, `pull`, `--share`), the name and the share ID both work.
 
-- **Required and unique.** `mysync sync` in a new folder asks for one, and suggests a name from the folder's name. No two shares can have the same name; mysync says which share already has it.
+- **Required and unique.** `mysync init` uses the folder's name unless you give `--name`. No two shares can have the same name; mysync says which share already has it.
 - **Lowercase letters, digits and `-`**, 3 to 40 characters, starting and ending with a letter or digit. Capitals are lowercased (`Q3-Report` is `q3-report`). A name can't look like a share ID.
 - **`mysync shares`** lists every name with its share ID.
 - **`mysync rename <name>`** gives a share a new name (the old one is freed), or names a share created by an older version of mysync.
@@ -346,8 +359,9 @@ Every share has a name, like `q3-report`, so you can type `mysync sync q3-report
 A share can store its files compressed, so large text files (logs, CSV, SQL scripts, JSON) move to and from servers faster. You only ever see your real files: every machine decompresses as it downloads.
 
 ```bash
-mysync sync --name app-logs --compress   # a new share, compressed from the start
-#   Created share app-logs (…): 214 files, 1.3 GB (sent 142 MB, compressed)
+mysync init --name app-logs --compress   # a new share, compressed from the start
+mysync sync
+#   ↑ 214 files 1.3 GB (sent 142 MB)  ↓ 0 files 0 B  ✗ 0 deleted
 mysync push app-logs /var/log/app --create --compress   # the same, from a server (see Collecting from servers)
 
 mysync compression on                    # an existing share, in its folder
@@ -355,7 +369,7 @@ mysync compression                       # show the setting (also in mysync info
 mysync compression off
 ```
 
-- **It's a setting of the share,** recorded in the share itself, so every machine applies it and no one has to remember a flag. `--compress` in a folder that's already a share, or on `push` into a share that exists, is ignored, with a warning pointing to `mysync compression on`.
+- **It's a setting of the share,** recorded in the share itself, so every machine applies it and no one has to remember a flag. `--compress` on `push` into a share that exists is ignored, with a warning pointing to `mysync compression on`.
 - **It applies to files uploaded from then on.** Files already stored stay as they are; turning it on or off never re-uploads or rewrites anything.
 - **Some files are stored as they are anyway:** files under 512 bytes; types that are already compressed (`zip`, `gz`, `7z` and other archives, images such as `jpg` and `png`, audio and video, `docx`/`xlsx`/`pptx`, `pdf`, fonts); and anything that a quick test shows doesn't shrink by at least 10%.
 - **Every machine needs a mysync that supports it** (0.7.5 or later). An older one refuses a compressed share with "upgrade mysync" rather than misreading it. This stays true after `compression off`, because some files may still be stored compressed.
@@ -449,8 +463,8 @@ build/
 ## Safety checks
 
 - **Mass deletes stop the sync.** If a sync would delete more than half of the files and more than 10 of them, here or in the share, it stops with exit code 7. This guards against an unmounted drive or a wrong folder. `--allow-mass-delete` lets it go ahead.
-- **Large shares ask first.** Creating a share from more than 1,000 files or 1 GB asks for confirmation. Without a terminal (in scripts and CI), pass `--yes` instead.
-- **Risky folders are refused.** mysync won't create a share in your home folder, a drive or volume root, or `/` without `--force`.
+- **Large first uploads ask first.** The first `sync` after `init` of more than 1,000 files or 1 GB asks for confirmation. Without a terminal (in scripts and CI), pass `--yes` instead. `init` itself uploads nothing, so it never asks.
+- **Risky folders are refused.** `mysync init` won't make a share of your home folder, a drive or volume root, or `/` without `--force`, and `clone` never clones into one.
 - **Busy files are left alone.** A file that is locked, unreadable, a symlink, or changing while it's read is skipped, reported, and retried on the next run. It is never treated as deleted.
 - **Interrupting is safe.** Ctrl+C (exit 130), a crash or a lost connection never leaves a half-applied change in the share, and the next `sync` carries on from where things stand.
 - **Concurrent syncs merge.** Two machines syncing at once both succeed. If another machine committed first, mysync re-plans and retries.
@@ -482,7 +496,7 @@ mysync tui
 ```
 
 - **In a folder that's already a share,** it opens straight away and rescans once. Nothing else happens until you press a key: no background syncing, no watching.
-- **In a new folder,** give it a name: `mysync tui --name app-config` creates an **empty** share (add `--compress` for a compressed one) and opens. Your files show as "new here"; the first `s` uploads them. To work on a share that already exists elsewhere, clone it first with `mysync clone <name>`, then run `mysync tui` in its folder.
+- **In a folder that isn't a share,** it stops (exit 4) and says to run `mysync init` (a new share: your files then show as "new here", and the first `s` uploads them) or `mysync clone <name>` (an existing one) first.
 - **Keys:** `↑` `↓` (or `k` `j`) move, `→` / `Enter` open a folder, `←` closes it; `r` rescans; `s` syncs; `p` pushes the highlighted file or folder to another share; `c` shows the conflicts (`m` keeps yours, `t` keeps theirs, `M` / `T` for all of them, `d` shows the diff); `f` / `1`–`6` filter the list; `/` searches; `?` lists every key; `Esc` goes back or cancels a running job; `q` quits. Ctrl+C cancels a running job (a second one quits).
 - **Conflicts** the rescan finds are decided after a sync has recorded them (the sync leaves them as they are), exactly as with `mysync resolve`.
 - **Push** (`p`) sends a copy of one item to another share, as `mysync push` does; nothing here or in this folder's share changes.
@@ -499,7 +513,7 @@ $ mysync push incident-logs /var/log/app /etc/app/config.yml
 Pushed 214 files (1.3 GB; 187 uploaded, 27 already stored) to incident-logs
   folder:  web01/20261121-051207Z/
   revision 42
-Get them with:  mysync sync incident-logs      (or mysync sync, in a folder already cloned from it)
+Get them with:  mysync clone incident-logs      (or mysync sync, in a folder already cloned from it)
 ```
 
 Every push lands in a new folder, `<host>/<UTC time>/`:
@@ -592,7 +606,7 @@ Pulled 12 files (84.1 MB) from app-logs, revision 57
 
 ## Just a copy
 
-For any share, `mysync pull <share>` is the way to get a **copy**: a one-off download into an ordinary folder that keeps no link to the share. Use `mysync sync <share>` instead when you want to **keep working together**: edit, sync both ways, see conflicts.
+For any share, `mysync pull <share>` is the way to get a **copy**: a one-off download into an ordinary folder that keeps no link to the share. Use `mysync clone <share>` instead when you want to **keep working together**: edit, sync both ways, see conflicts.
 
 ## Publishing a share
 
@@ -728,7 +742,7 @@ With `--json`, every command prints exactly one JSON document on stdout, even wh
 | --- | --- |
 | 0 | Success |
 | 1 | Unexpected error (details with `--verbose`) |
-| 2 | Usage or configuration error (bad option, missing or invalid environment variable, no AWS credentials, the wrong region for the bucket, this machine's clock too far off, `resolve` on a path not in conflict, the publishing account's static website is off, the S3 publishing bucket not public or publicly listable) |
+| 2 | Usage or configuration error (bad option, a removed form such as `sync <share>` or `sync --name`, `init` in a folder whose name makes no share name and no `--name`, missing or invalid environment variable, no AWS credentials, the wrong region for the bucket, this machine's clock too far off, `resolve` on a path not in conflict, the publishing account's static website is off, the S3 publishing bucket not public or publicly listable) |
 | 3 | Finished, but conflicts are open (takes precedence over 9) |
 | 4 | Folder precondition failed: not empty, already a share, not a share, or an unsafe root; the name is taken; `update` can't replace this binary; `push` from a folder that already syncs with that share, or the share has a file where the host's folder would go; `pull` into a folder that syncs with that share, or local files in the way; `clone` into a file, into a folder inside a share, or a folder that can't be created |
 | 5 | Another machine kept committing; try again |
@@ -766,7 +780,7 @@ None of these is synced, and none contains credentials.
 - **No delta transfer.** A changed file is uploaded again in full.
 - **No per-user access control.** Anyone with the connection string (or the S3 credentials) reaches every share in the account or bucket.
 - **`gc` safety:** run it when no one else is syncing. A sync that starts at the same moment can reuse a stored file that `gc` is about to delete.
-- **Interrupted creates:** if `mysync sync` is interrupted while *creating* a share, the files it had uploaded stay in the container without a share. `gc` can't see them, because it works on one share at a time.
+- **Interrupted first uploads:** if the first `mysync sync` after `init` is interrupted, the files it had uploaded stay in the share without being part of any revision; the next `sync` reuses them, and `gc` removes any that are no longer needed.
 
 ## Develop
 

@@ -1,4 +1,4 @@
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Push;
 using MySync.Application.UnitTests.TestSupport;
 using MySync.Domain.Content;
@@ -37,7 +37,7 @@ public class PushCompressTests
     {
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
         laptop.Folder.WriteFile("docs/readme.md", "hello");
-        return (await laptop.CreateAsync(new CreateShareCommand(ShareName.Create("logs").Value, Compress: compress))).ShouldSucceed().ShareId;
+        return (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("logs").Value, Compress: compress))).ShouldSucceed().ShareId;
     }
 
     private static string? EncodingOf(SyncWorld world, ShareId shareId, Manifest head, string path) =>

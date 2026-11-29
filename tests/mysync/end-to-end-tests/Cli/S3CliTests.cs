@@ -131,12 +131,15 @@ public sealed class S3CliTests(StorageFixture storage) : IDisposable
         string name = "s3cli-" + Guid.NewGuid().ToString("N")[..12];
         _a.WriteFile("docs/readme.md", "# hi\n").WriteFile("run.sh", "#!/bin/sh\n", executable: true);
 
-        CliResult created = await CliProcess.RunAsync(_a.Path, environment, "sync", "--name", name, "--json");
+        CliResult created = await CliProcess.RunAsync(_a.Path, environment, "init", "--name", name, "--json");
         created.ExitCode.ShouldBe(0, created.ToString());
         using var createdJson = JsonDocument.Parse(created.StdOut);
         string shareId = createdJson.RootElement.GetProperty("shareId").GetString()!;
         try
         {
+            CliResult uploaded = await CliProcess.RunAsync(_a.Path, environment, "sync");
+            uploaded.ExitCode.ShouldBe(0, uploaded.ToString());
+
             CliResult cloned = await CliProcess.RunAsync(_b.Path, environment, "clone", name, "copy");
             cloned.ExitCode.ShouldBe(0, cloned.ToString());
             string copy = Path.Combine(_b.Path, "copy");

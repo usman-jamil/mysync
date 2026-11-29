@@ -1,5 +1,5 @@
 using MySync.Application.Abstractions.Storage;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Shares.Delete;
 using MySync.Application.Shares.GetInfo;
 using MySync.Application.Shares.List;
@@ -26,7 +26,7 @@ public class ShareNameUseCaseTests
     {
         Machine m = _world.Machine(machine);
         m.Folder.WriteFile("docs/readme.md", "# hi").WriteFile("notes.txt", "n");
-        (await m.CreateAsync(new CreateShareCommand(Name(name)))).ShouldSucceed();
+        (await m.CreateAsync(new InitShareCommand(Name(name)))).ShouldSucceed();
         return m;
     }
 
@@ -35,18 +35,16 @@ public class ShareNameUseCaseTests
     // ---------- create ----------
 
     [Fact]
-    public async Task Create_WithoutAName_Should_FailBeforeWritingAnything_AndSuggestOne()
+    public async Task Init_WithoutAName_Should_NameTheShareAfterTheFolder()
     {
         Machine machine = _world.Machine("me", new InMemoryLocalFolder { RootPath = "/home/me/Q3 Reports" });
         machine.Folder.WriteFile("a.txt", "a");
 
-        Error error = (await machine.CreateExactlyAsync(new CreateShareCommand())).ShouldFail();
+        InitShareResponse created = (await machine.InitAsync(new InitShareCommand())).ShouldSucceed();
 
-        error.Code.ShouldBe("Shares.NameRequired");
-        error.Description.ShouldBe("A new share needs a name: mysync sync --name q3-reports");
-        _world.Store.BlobNames.ShouldBeEmpty();
-        _world.Aliases.BlobNames.ShouldBeEmpty();
-        machine.State.State.ShouldBeNull();
+        created.Name.Value.ShouldBe("q3-reports");
+        (await _world.Aliases.GetAsync(created.Name, SyncWorld.Ct)).Value!.Alias.ShareId.ShouldBe(created.ShareId);
+        machine.State.State!.ShareId.ShouldBe(created.ShareId);
     }
 
     [Fact]
@@ -57,7 +55,7 @@ public class ShareNameUseCaseTests
         Machine second = _world.Machine("other@SERVER01");
         second.Folder.WriteFile("big.bin", "data");
 
-        Error error = (await second.CreateAsync(new CreateShareCommand(Name("next-wave")))).ShouldFail();
+        Error error = (await second.CreateAsync(new InitShareCommand(Name("next-wave")))).ShouldFail();
 
         error.Code.ShouldBe("Shares.NameTaken");
         error.Description.ShouldContain(first.ShareId.ToString());
@@ -77,13 +75,13 @@ public class ShareNameUseCaseTests
             return Task.CompletedTask;
         };
 
-        CreateShareResponse created = (await machine.CreateAsync(new CreateShareCommand(Name("next-wave")))).ShouldSucceed();
+        CreatedShare created = (await machine.CreateAsync(new InitShareCommand(Name("next-wave")))).ShouldSucceed();
 
         blobsWhenClaimed.ShouldBe([0]); // no object, no manifest yet
         created.Name.ShouldBe(Name("next-wave"));
         (await AliasAsync("next-wave"))!.ShareId.ShouldBe(created.ShareId);
         (await AliasAsync("next-wave"))!.CreatedBy.ShouldBe("me");
-        (await _world.HeadAsync(created.ShareId)).Revision.Value.ShouldBe(1);
+        (await _world.HeadAsync(created.ShareId)).Revision.Value.ShouldBe(2);
     }
 
     [Fact]
@@ -94,9 +92,9 @@ public class ShareNameUseCaseTests
         a.Folder.WriteFile("a.txt", "a");
         b.Folder.WriteFile("b.txt", "b");
 
-        Result<CreateShareResponse>[] results = await Task.WhenAll(
-            a.CreateAsync(new CreateShareCommand(Name("contested"))),
-            b.CreateAsync(new CreateShareCommand(Name("contested"))));
+        Result<CreatedShare>[] results = await Task.WhenAll(
+            a.CreateAsync(new InitShareCommand(Name("contested"))),
+            b.CreateAsync(new InitShareCommand(Name("contested"))));
 
         results.Count(result => result.IsSuccess).ShouldBe(1);
         results.Single(result => result.IsFailure).Error.Code.ShouldBe("Shares.NameTaken");

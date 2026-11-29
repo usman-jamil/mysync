@@ -13,7 +13,7 @@ using MySync.Application.Conflicts.List;
 using MySync.Application.Conflicts.Resolve;
 using MySync.Application.Maintenance.CollectGarbage;
 using MySync.Application.Shares.Clone;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Shares.Delete;
 using MySync.Application.Shares.GetInfo;
 using MySync.Application.Shares.Preview;
@@ -163,14 +163,18 @@ internal sealed class Machine
 
     public ShareId ShareId => State.State!.ShareId;
 
-    public Task<Result<NewSharePreview>> PreviewAsync() => Query<PreviewNewShareQuery, NewSharePreview>(new PreviewNewShareQuery());
+    public Task<Result<FolderPreview>> PreviewAsync() => Query<PreviewFolderQuery, FolderPreview>(new PreviewFolderQuery());
 
-    /// <summary>Creates a share; without a name in <paramref name="command"/>, a fresh one is made up.</summary>
-    public Task<Result<CreateShareResponse>> CreateAsync(CreateShareCommand? command = null) =>
-        Send<CreateShareCommand, CreateShareResponse>((command ?? new CreateShareCommand()) is { Name: null } unnamed ? unnamed with { Name = _world.NextName() } : command!);
+    /// <summary><c>mysync init</c>, exactly as given (e.g. no name: the folder's).</summary>
+    public Task<Result<InitShareResponse>> InitAsync(InitShareCommand? command = null) => Send<InitShareCommand, InitShareResponse>(command ?? new InitShareCommand());
 
-    /// <summary>Creates a share with the command exactly as given (e.g. no name).</summary>
-    public Task<Result<CreateShareResponse>> CreateExactlyAsync(CreateShareCommand command) => Send<CreateShareCommand, CreateShareResponse>(command);
+    /// <summary>A share made from this folder: init, then the first sync; without a name in <paramref name="command"/>, a fresh one is made up.</summary>
+    public Task<Result<CreatedShare>> CreateAsync(InitShareCommand? command = null, RunSyncCommand? firstSync = null) =>
+        CreatedShare.InitAndSyncAsync(
+            init => InitAsync(init),
+            sync => SyncAsync(sync),
+            (command ?? new InitShareCommand()) is { Name: null } unnamed ? unnamed with { Name = _world.NextName() } : command!,
+            firstSync);
 
     public Task<Result<SyncReport>> CloneAsync(ShareId shareId, bool force = false) =>
         Send<CloneShareCommand, SyncReport>(new CloneShareCommand(ShareReference.For(shareId), force));
@@ -245,9 +249,8 @@ internal sealed class Machine
     public Task<Result<MySync.Application.Session.FolderStatus>> FolderStatusAsync(MySync.Application.Session.GetFolderStatusQuery? query = null) =>
         Query<MySync.Application.Session.GetFolderStatusQuery, MySync.Application.Session.FolderStatus>(query ?? new MySync.Application.Session.GetFolderStatusQuery());
 
-    public Task<Result<MySync.Application.Session.InitializeEmptyShareResponse>> InitializeAsync(string name, bool compress = false) =>
-        Send<MySync.Application.Session.InitializeEmptyShareCommand, MySync.Application.Session.InitializeEmptyShareResponse>(
-            new MySync.Application.Session.InitializeEmptyShareCommand(ShareName.Create(name).Value, compress));
+    public Task<Result<InitShareResponse>> InitializeAsync(string name, bool compress = false) =>
+        InitAsync(new InitShareCommand(ShareName.Create(name).Value, compress));
 
     public Task<Result<GarbageReport>> GcAsync(CollectGarbageCommand? command = null) =>
         Send<CollectGarbageCommand, GarbageReport>(command ?? new CollectGarbageCommand());

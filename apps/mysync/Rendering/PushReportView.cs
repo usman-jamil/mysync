@@ -60,7 +60,7 @@ internal static class PushReportView
         RenderFilters(report);
         AnsiConsole.MarkupLine($"  {ConsoleOutput.Label("revision")} {report.Revision}");
         AnsiConsole.MarkupLine(
-            $"Get them with:  {ConsoleOutput.Value($"mysync sync {share}")}      {ConsoleOutput.Muted("(or mysync sync, in a folder already cloned from it)")}");
+            $"Get them with:  {ConsoleOutput.Value($"mysync clone {share}")}      {ConsoleOutput.Muted("(or mysync sync, in a folder already cloned from it)")}");
     }
 
     private static void RenderSkipped(IReadOnlyCollection<SkippedPath> skipped)

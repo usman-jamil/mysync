@@ -8,7 +8,7 @@ namespace MySync.Domain.Shares;
 
 /// <summary>
 /// A share's human-readable name, e.g. <c>next-wave</c>: what people type instead of the share ID
-/// (<c>mysync sync next-wave</c>). It points at a <see cref="ShareId"/> through its alias blob
+/// (<c>mysync clone next-wave</c>). It points at a <see cref="ShareId"/> through its alias blob
 /// (<c>aliases/&lt;name&gt;</c>, <see cref="Storage.ShareLayout.Alias"/>); the ID stays the storage key.
 /// </summary>
 /// <remarks>

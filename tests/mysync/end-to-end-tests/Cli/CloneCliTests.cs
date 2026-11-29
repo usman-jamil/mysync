@@ -24,10 +24,12 @@ public sealed class CloneCliTests : IDisposable
     private async Task<string> CreateShareAsync()
     {
         _laptop.WriteFile("docs/readme.md", "# readme\n").WriteFile("config/app.yml", "port: 80\n");
-        CliResult created = await RunAsync(_laptop.Path, "sync", "--name", _name, "--json");
+        CliResult created = await RunAsync(_laptop.Path, "init", "--name", _name, "--json");
         created.ExitCode.ShouldBe(0, created.ToString());
         using var json = JsonDocument.Parse(created.StdOut);
         json.RootElement.GetProperty("cloneCommand").GetString().ShouldBe($"mysync clone {_name}");
+        CliResult uploaded = await RunAsync(_laptop.Path, "sync");
+        uploaded.ExitCode.ShouldBe(0, uploaded.ToString());
         return json.RootElement.GetProperty("shareId").GetString()!;
     }
 
@@ -203,15 +205,34 @@ public sealed class CloneCliTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncWithAShare_InAnEmptyFolder_Should_StillClone()
+    public async Task SyncWithAShare_Should_BeRefused_PointingAtClone()
     {
         await CreateShareAsync();
 
-        CliResult cloned = await RunAsync(_server.Path, "sync", _name);
+        CliResult refused = await RunAsync(_server.Path, "sync", _name);
 
+        refused.ExitCode.ShouldBe(2, refused.ToString());
+        refused.StdErr.ShouldContain($"mysync clone {_name}");
+        _server.Exists(StateFileNames.State).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Force_Should_CloneIntoAFolderWithFiles_MergingThem()
+    {
+        string shareId = await CreateShareAsync();
+        _server.WriteFile("mine.txt", "mine\n");
+
+        CliResult refused = await RunAsync(_server.Path, "clone", _name, ".");
+        CliResult cloned = await RunAsync(_server.Path, "clone", _name, ".", "--force");
+
+        refused.ExitCode.ShouldBe(4, refused.ToString());
+        refused.StdErr.ShouldContain("--force");
         cloned.ExitCode.ShouldBe(0, cloned.ToString());
-        cloned.StdOut.ShouldNotContain(" into ");
+        cloned.StdOut.ShouldContain($"Cloned share {_name} ({shareId})");
         _server.ReadText("config/app.yml").ShouldBe("port: 80\n");
+        _server.ReadText("mine.txt").ShouldBe("mine\n");
+        (await RunAsync(_laptop.Path, "sync")).ExitCode.ShouldBe(0);
+        _laptop.ReadText("mine.txt").ShouldBe("mine\n"); // the clone uploaded it
     }
 
     public void Dispose()

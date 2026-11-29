@@ -29,9 +29,11 @@ public sealed class PullCliTests : IDisposable
     private async Task<string> CreateShareAsync()
     {
         _laptop.WriteFile("docs/readme.md", "# readme\n").WriteFile("docs/guide.md", "guide\n").WriteFile("config/app.yml", "port: 80\n");
-        CliResult created = await RunAsync(_laptop, "sync", "--name", _name, "--json");
+        CliResult created = await RunAsync(_laptop, "init", "--name", _name, "--json");
         created.ExitCode.ShouldBe(0, created.ToString());
         using var json = JsonDocument.Parse(created.StdOut);
+        CliResult uploaded = await RunAsync(_laptop, "sync");
+        uploaded.ExitCode.ShouldBe(0, uploaded.ToString()); // revision 2 (1 is init's empty one)
         return json.RootElement.GetProperty("shareId").GetString()!;
     }
 
@@ -53,7 +55,7 @@ public sealed class PullCliTests : IDisposable
         CliResult pulled = await RunAsync(_collector, [.. arguments.Select(argument => argument.Replace("{name}", _name, StringComparison.Ordinal))]);
 
         pulled.ExitCode.ShouldBe(0, pulled.ToString());
-        pulled.StdOut.ShouldContain($"Pulled 2 files (15 B) from {_name}, revision 1");
+        pulled.StdOut.ShouldContain($"Pulled 2 files (15 B) from {_name}, revision 2");
         pulled.StdOut.ShouldContain($"into:   .{Path.DirectorySeparatorChar}out{Path.DirectorySeparatorChar}docs{Path.DirectorySeparatorChar}");
         pulled.StdOut.ShouldNotContain("\u001b");
         pulled.StdErr.ShouldNotContain("\u001b");
@@ -76,7 +78,7 @@ public sealed class PullCliTests : IDisposable
         JsonElement root = json.RootElement;
         root.GetProperty("command").GetString().ShouldBe("pull");
         root.GetProperty("shareName").GetString().ShouldBe(_name);
-        root.GetProperty("revision").GetInt64().ShouldBe(4);
+        root.GetProperty("revision").GetInt64().ShouldBe(5);
         root.GetProperty("destination").GetString()!.ShouldEndWith(Path.GetFileName(Path.TrimEndingDirectorySeparator(_collector.Path))); // the temp folder may be reached through a symlink
         root.GetProperty("dryRun").GetBoolean().ShouldBeFalse();
         root.GetProperty("latest").GetBoolean().ShouldBeTrue();
@@ -114,7 +116,7 @@ public sealed class PullCliTests : IDisposable
         CliResult dryRun = await RunAsync(_collector, "pull", _name, "-n", "--to", "new-folder");
 
         dryRun.ExitCode.ShouldBe(0, dryRun.ToString());
-        dryRun.StdOut.ShouldContain($"Would pull 3 files (24 B) from {_name}, revision 1 — nothing was written.");
+        dryRun.StdOut.ShouldContain($"Would pull 3 files (24 B) from {_name}, revision 2 — nothing was written.");
         _collector.Exists("new-folder").ShouldBeFalse();
     }
 

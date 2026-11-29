@@ -25,7 +25,7 @@ public class StatusInfoAndConflictsTests
         SyncReport status = (await a.StatusAsync()).ShouldSucceed();
 
         status.DryRun.ShouldBeTrue();
-        status.Revision.ShouldBe(Rev(2));
+        status.Revision.ShouldBe(Rev(3));
         Kinds(status).ShouldBe(new Dictionary<string, SyncActionKind>
         {
             ["both.txt"] = SyncActionKind.Conflict,
@@ -55,7 +55,7 @@ public class StatusInfoAndConflictsTests
         b.ConflictLog.Lines.ShouldBeEmpty();
         b.Folder.StagingCleans.ShouldBe(cleans);
         world.Store.BlobNames.ShouldBe(blobs);
-        (await world.HeadAsync(shareId)).Revision.ShouldBe(Rev(2));
+        (await world.HeadAsync(shareId)).Revision.ShouldBe(Rev(3));
     }
 
     [Fact]
@@ -117,8 +117,8 @@ public class StatusInfoAndConflictsTests
 
         info.ShareId.ShouldBe(shareId);
         info.Location.ShouldBe(InMemoryShareStore.DefaultLocation);
-        info.BaseRevision.ShouldBe(Rev(1));
-        info.RemoteRevision.ShouldBe(Rev(2));
+        info.BaseRevision.ShouldBe(Rev(2));
+        info.RemoteRevision.ShouldBe(Rev(3));
         info.RemoteUpdatedBy.ShouldBe("ali@SERVER01");
         info.FileCount.ShouldBe(3);
         info.TotalBytes.ShouldBe(9);

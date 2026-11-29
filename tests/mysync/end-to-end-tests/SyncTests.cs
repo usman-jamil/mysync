@@ -58,7 +58,7 @@ public abstract class SyncTests : IDisposable
         _b.Folder.Files().Keys.ShouldBe(["docs/readme.md", "new-on-b/notes.txt", "run.sh"]);
         _b.Folder.IsExecutable("run.sh").ShouldBe(!OperatingSystem.IsWindows());
         Manifest head = await HeadAsync(shareId);
-        head.Revision.Value.ShouldBe(3);
+        head.Revision.Value.ShouldBe(4); // init, the first sync, a, b
     }
 
     [Fact]

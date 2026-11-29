@@ -1,5 +1,5 @@
 using MySync.Application.Session;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Application.UnitTests.TestSupport;
 using MySync.Domain.Manifests;
@@ -79,7 +79,7 @@ public class FolderStatusTests
         Machine a = world.Machine("usman@DEV-LAPTOP");
         a.Folder.WriteFile("synced.txt", "s").WriteFile("edit-here.txt", "1").WriteFile("delete-here.txt", "d")
             .WriteFile("edit-share.txt", "1").WriteFile("delete-share.txt", "d").WriteFile("both.txt", "base");
-        (await a.CreateAsync(new CreateShareCommand(ShareName.Create("team").Value))).ShouldSucceed();
+        (await a.CreateAsync(new InitShareCommand(ShareName.Create("team").Value))).ShouldSucceed();
         Machine b = world.Machine("ali@SERVER01");
         (await b.CloneAsync("team")).ShouldSucceed();
 
@@ -116,7 +116,7 @@ public class FolderStatusTests
         });
         status.Names.ShouldBe([ShareName.Create("team").Value]);
         status.ShareLabel.ShouldBe("team");
-        status.HeadRevision.Value.ShouldBe(2);
+        status.HeadRevision.Value.ShouldBe(3);
         status.HeadUpdatedBy.ShouldBe("usman@DEV-LAPTOP");
         status.ToUpload.ShouldBe(new PendingTotals(2, 2));
         status.ToDownload.ShouldBe(new PendingTotals(2, 2));
@@ -126,7 +126,7 @@ public class FolderStatusTests
         status.PendingChanges.ShouldBe(6);
 
         FolderEntry share = status.Entries.Single(entry => entry.Path == "edit-share.txt");
-        (share.ChangedBy, share.ChangedAt!.Value, share.Size).ShouldBe(("usman@DEV-LAPTOP", 2L, (long?)1));
+        (share.ChangedBy, share.ChangedAt!.Value, share.Size).ShouldBe(("usman@DEV-LAPTOP", 3L, (long?)1));
         FolderEntry conflict = status.Entries.Single(entry => entry.Path == "both.txt");
         conflict.ConflictKind.ShouldBe(ConflictKind.ModifyModify);
         conflict.ChangedBy.ShouldBe("usman@DEV-LAPTOP");

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Content;
 using MySync.Domain.Manifests;
@@ -47,7 +47,7 @@ public abstract class CompressedShareTests : IDisposable
         byte[] zip = RandomBytes(300_000);
         _a.Folder.WriteFile("logs/app.log", log).WriteFile("dist/bundle.zip", zip).WriteFile("notes.md", "# notes\n" + new string('n', 2000));
 
-        CreateShareResponse created = Ok(await _a.CreateCompressedAsync());
+        CreatedShare created = Ok(await _a.CreateCompressedAsync());
         ShareId shareId = created.ShareId;
         created.Compression.ShouldBe(CompressionSetting.Gzip);
         created.Uploaded.StoredBytes.ShouldBeLessThan(created.Uploaded.Bytes);

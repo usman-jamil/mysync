@@ -4,7 +4,7 @@ using MySync.Application;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Abstractions.Storage;
 using MySync.Application.Shares.Clone;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Shares.Delete;
 using MySync.Application.Shares.List;
 using MySync.Application.Shares.Rename;
@@ -50,12 +50,18 @@ internal sealed class Machine(Backend backend, string place) : IDisposable
     public async Task<ShareId> CreateAsync(string? name = null) =>
         Ok(await CreateNamedAsync(name ?? "e2e-" + Guid.NewGuid().ToString("N")[..12])).ShareId;
 
-    public Task<Result<CreateShareResponse>> CreateNamedAsync(string name) =>
-        SendAsync<CreateShareCommand, CreateShareResponse>(new CreateShareCommand(ShareName.Create(name).Value));
+    public Task<Result<CreatedShare>> CreateNamedAsync(string name) =>
+        CreatedShare.InitAndSyncAsync(
+            SendAsync<InitShareCommand, InitShareResponse>,
+            SendAsync<RunSyncCommand, SyncReport>,
+            new InitShareCommand(ShareName.Create(name).Value));
 
-    /// <summary>Creates a share with compression on (<c>sync --compress</c>).</summary>
-    public Task<Result<CreateShareResponse>> CreateCompressedAsync(string? name = null) =>
-        SendAsync<CreateShareCommand, CreateShareResponse>(new CreateShareCommand(ShareName.Create(name ?? "e2e-" + Guid.NewGuid().ToString("N")[..12]).Value, Compress: true));
+    /// <summary>Creates a share with compression on (<c>init --compress</c>, then sync).</summary>
+    public Task<Result<CreatedShare>> CreateCompressedAsync(string? name = null) =>
+        CreatedShare.InitAndSyncAsync(
+            SendAsync<InitShareCommand, InitShareResponse>,
+            SendAsync<RunSyncCommand, SyncReport>,
+            new InitShareCommand(ShareName.Create(name ?? "e2e-" + Guid.NewGuid().ToString("N")[..12]).Value, Compress: true));
 
     public Task<Result<MySync.Application.Shares.Compression.CompressionResponse>> SetCompressionAsync(bool on) =>
         SendAsync<MySync.Application.Shares.Compression.SetCompressionCommand, MySync.Application.Shares.Compression.CompressionResponse>(new(on));

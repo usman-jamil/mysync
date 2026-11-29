@@ -171,9 +171,9 @@ public class PublishTests
         machine.Folder.WriteFile("a.txt", "second");
         (await machine.SyncAsync()).ShouldSucceed();
 
-        PublishReport report = (await machine.PublishAsync(new PublishShareCommand(Revision: 1))).ShouldSucceed();
+        PublishReport report = (await machine.PublishAsync(new PublishShareCommand(Revision: 2))).ShouldSucceed();
 
-        report.Revision.Value.ShouldBe(1);
+        report.Revision.Value.ShouldBe(2); // 1 is init's empty revision
         Text(PublicationLayout.For(report.PublishId).File(Path("a.txt"))).ShouldBe("first");
     }
 

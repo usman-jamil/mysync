@@ -112,7 +112,7 @@ public abstract class PushTests : IDisposable
             Task.Run(async () => Ok(await _web01.PushAsync(Push("incident-logs", "web01")))),
             Task.Run(async () => Ok(await _web02.PushAsync(Push("incident-logs", "web02")))));
 
-        pushed.Select(report => report.Revision!.Value).Order().ShouldBe([2L, 3L]);
+        pushed.Select(report => report.Revision!.Value).Order().ShouldBe([3L, 4L]); // after init (1) and the laptop's first sync (2)
         string web01 = pushed[0].Target;
         string web02 = pushed[1].Target;
         web01.ShouldStartWith("web01/");
@@ -174,7 +174,7 @@ public abstract class PushTests : IDisposable
         Manifest head = await HeadAsync(target);
         head.Entries.Keys.ShouldNotContain(path => path.Value.Contains(".mysynctool", StringComparison.Ordinal));
         head.Entries.Keys.ShouldContain(path => path.Value == $"{report.Target}/own.txt");
-        (await HeadAsync(other)).Revision.Value.ShouldBe(1);
+        (await HeadAsync(other)).Revision.Value.ShouldBe(2);
     }
 
     [Fact]

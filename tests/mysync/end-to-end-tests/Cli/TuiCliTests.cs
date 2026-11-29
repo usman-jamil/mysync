@@ -60,38 +60,24 @@ public sealed class TuiCliTests : IDisposable
     }
 
     [Fact]
-    public async Task ANewFolderWithoutAName_Should_ExitTwo_AndNeverOpenTheScreen()
+    public async Task AFolderThatIsNotAShare_Should_ExitFour_PointingAtInitAndClone_AndNeverOpenTheScreen()
     {
         _folder.WriteFile("a.txt", "a");
 
         CliResult result = await InTerminalAsync(_folder, 100, 30);
 
-        result.ExitCode.ShouldBe(2, result.ToString());
-        result.StdOut.ShouldContain("--name");
-        result.StdOut.ShouldContain("mysync clone <name> first");
+        result.ExitCode.ShouldBe(4, result.ToString());
+        result.StdOut.ShouldContain("mysync init");
+        result.StdOut.ShouldContain("mysync clone <name>");
         result.StdOut.ShouldNotContain("\u001b[?1049h");
         _folder.Exists(StateFileNames.State).ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task ATakenName_Should_ExitFour()
-    {
-        _other.WriteFile("b.txt", "b");
-        CliResult created = await CliProcess.RunAsync(_other.Path, Variables(), "sync", "--name", _name);
-        created.ExitCode.ShouldBe(0, created.ToString());
-
-        CliResult result = await InTerminalAsync(_folder, 100, 30, "--name", _name);
-
-        result.ExitCode.ShouldBe(4, result.ToString());
-        result.StdOut.ShouldContain(_name);
-        result.StdOut.ShouldNotContain("\u001b[?1049h");
     }
 
     [Fact]
     public async Task ASecondInstance_Should_ExitSix()
     {
         _other.WriteFile("b.txt", "b");
-        (await CliProcess.RunAsync(_other.Path, Variables(), "sync", "--name", _name)).ExitCode.ShouldBe(0);
+        (await CliProcess.RunAsync(_other.Path, Variables(), "init", "--name", _name)).ExitCode.ShouldBe(0);
 
         // Another mysync tui, as far as this one can tell: the lock file held open, with its process ID.
         await using FileStream held = new(Path.Combine(_other.Path, StateFileNames.InterfaceLock), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);

@@ -34,11 +34,11 @@ public static class ShareErrors
 
     public static Error AlreadyAShare(ShareId existingShareId) => Error.Conflict(
         "Shares.AlreadyAShare",
-        $"This folder is already share {existingShareId}. Run 'mysync sync' without an ID.");
+        $"This folder is already share {existingShareId}. Run 'mysync sync' to sync it.");
 
     public static Error NotAShare() => Error.Problem(
         "Shares.NotAShare",
-        "This folder is not a share yet. Run 'mysync sync' to create one, or 'mysync sync <id>' to clone one.");
+        "This folder is not a share. Run 'mysync init' to make it a new share, or 'mysync clone <name>' to get an existing one.");
 
     public static Error UnsafeRoot(string folder) => Error.Problem(
         "Shares.UnsafeRoot",
@@ -51,7 +51,9 @@ public static class ShareErrors
     /// <summary>A new share needs a name (<c>--name</c>); the suggestion comes from the folder's name.</summary>
     public static Error NameRequired(ShareName? suggestion) => Error.Validation(
         "Shares.NameRequired",
-        $"A new share needs a name: mysync sync --name {suggestion?.Value ?? "<name>"}");
+        suggestion is null
+            ? "This folder's name doesn't make a share name. Give one: mysync init --name <name>"
+            : $"A new share needs a name: mysync init --name {suggestion.Value}");
 
     // Never echoes the input, like InvalidId.
     public static Error InvalidName(string reason) => Error.Validation(

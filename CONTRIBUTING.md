@@ -43,7 +43,8 @@ Try it against your own test storage ([docs/azure.md](docs/azure.md) or [docs/aw
 
 ```bash
 export AZURE_STORAGE_CONNECTION_STRING='…'      # or MYSYNC_PROVIDER=s3, MYSYNC_S3_BUCKET, MYSYNC_S3_REGION and AWS credentials
-dotnet run --project apps/mysync -- sync --name try-it
+dotnet run --project apps/mysync -- init --name try-it
+dotnet run --project apps/mysync -- sync
 ```
 
 To look at the publication page with a mocked share: `npm run site`.

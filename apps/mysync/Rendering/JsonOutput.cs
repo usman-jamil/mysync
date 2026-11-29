@@ -10,9 +10,9 @@ using MySync.Application.Maintenance.Update;
 using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Publishing.Unpublish;
-using MySync.Application.Shares.Create;
 using MySync.Application.Shares.Delete;
 using MySync.Application.Shares.GetInfo;
+using MySync.Application.Shares.Init;
 using MySync.Application.Shares.List;
 using MySync.Application.Shares.Rename;
 using MySync.Application.Shares.Preview;
@@ -73,25 +73,26 @@ internal static class JsonOutput
         return exitCode;
     }
 
-    public static int Write(CreateShareResponse created, int exitCode)
+    public static int Write(InitShareResponse created, FolderPreview folder)
     {
         ArgumentNullException.ThrowIfNull(created);
+        ArgumentNullException.ThrowIfNull(folder);
 
         Emit(
-            new CreateJson(
-                "create",
+            new InitJson(
+                "init",
                 created.ShareId.ToString(),
                 created.Name.Value,
-                created.FileCount,
-                created.TotalBytes,
-                Totals(created.Uploaded, sent: true),
-                [.. created.Skipped.Select(skip => new SkippedJson(skip.Path, CauseCode(skip.Cause), skip.Detail))],
-                [.. created.Warnings],
-                $"mysync clone {created.Name}",
                 created.Compression.ToCode(),
-                exitCode),
-            Context.CreateJson);
-        return exitCode;
+                created.Revision,
+                folder.RootPath,
+                folder.FileCount,
+                folder.TotalBytes,
+                "mysync sync",
+                $"mysync clone {created.Name}",
+                ExitCodes.Success),
+            Context.InitJson);
+        return ExitCodes.Success;
     }
 
     public static int Write(Application.Sync.Pull.PullReport report, int exitCode)
@@ -156,14 +157,6 @@ internal static class JsonOutput
                 exitCode),
             Context.PushJson);
         return exitCode;
-    }
-
-    public static int Write(NewSharePreview preview)
-    {
-        ArgumentNullException.ThrowIfNull(preview);
-
-        Emit(new PreviewJson("create", DryRun: true, preview.RootPath, preview.FileCount, preview.TotalBytes, preview.IsUnsafeRoot, ExitCodes.Success), Context.PreviewJson);
-        return ExitCodes.Success;
     }
 
     public static int Write(ConflictListResponse listed, int exitCode)
@@ -711,17 +704,18 @@ internal sealed record GcJson(
     List<long> DeletedHistory,
     int ExitCode);
 
-internal sealed record CreateJson(
+/// <param name="FileCount">Files in the folder that the first sync will upload (nothing is uploaded by init).</param>
+internal sealed record InitJson(
     string Command,
     string ShareId,
     string Name,
+    string Compression,
+    long Revision,
+    string RootPath,
     int FileCount,
     long TotalBytes,
-    TotalsJson Uploaded,
-    List<SkippedJson> Skipped,
-    List<string> Warnings,
+    string SyncCommand,
     string CloneCommand,
-    string Compression,
     int ExitCode);
 
 /// <param name="ShareId"><c>null</c> only for a dry run of <c>--create</c>.</param>
@@ -774,8 +768,6 @@ internal sealed record PullJson(
 
 internal sealed record PullSelectedJson(string SharePath, string LocalPath);
 
-internal sealed record PreviewJson(string Command, bool DryRun, string RootPath, int FileCount, long TotalBytes, bool IsUnsafeRoot, int ExitCode);
-
 internal sealed record ErrorJson(
     string Code,
     string Description,
@@ -785,10 +777,9 @@ internal sealed record FailureJson(ErrorJson Error, int ExitCode);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true, IndentSize = 2, NewLine = "\n")]
 [JsonSerializable(typeof(SyncJson))]
-[JsonSerializable(typeof(CreateJson))]
+[JsonSerializable(typeof(InitJson))]
 [JsonSerializable(typeof(PushJson))]
 [JsonSerializable(typeof(PullJson))]
-[JsonSerializable(typeof(PreviewJson))]
 [JsonSerializable(typeof(FailureJson))]
 [JsonSerializable(typeof(ConflictListJson))]
 [JsonSerializable(typeof(InfoJson))]

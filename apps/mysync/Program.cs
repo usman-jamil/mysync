@@ -54,6 +54,13 @@ if (KnownCommands.FindUnknown(args) is { } unknown)
     return ExitCodes.UsageOrConfiguration;
 }
 
+// "mysync sync <share>", "mysync sync --name": say what replaced them, rather than a generic parse error.
+if (KnownCommands.FindRemovedUsage(args) is { } removed)
+{
+    await Console.Error.WriteLineAsync(removed);
+    return ExitCodes.UsageOrConfiguration;
+}
+
 // MYSYNC_PROVIDER and MYSYNC_PARALLELISM, parsed once; a bad value is reported by the first
 // command that needs it, not here (CLAUDE.md §5).
 var environment = new CliEnvironment(builder.Configuration);
@@ -137,6 +144,7 @@ app.ConfigureGlobalOptions((ref ConsoleApp.GlobalOptionsBuilder options) =>
     return new GlobalOptions(verbose, quiet, json, parallel);
 });
 
+app.Add<InitCommands>();
 app.Add<SyncCommands>();
 app.Add<ConflictCommands>();
 app.Add<ShareCommands>();

@@ -25,14 +25,14 @@ public class DeleteShareTests
         DeleteShareResponse deleted = (await a.DeleteAsync()).ShouldSucceed();
 
         deleted.WasAlreadyDeleted.ShouldBeFalse();
-        deleted.MarkerRevision.ShouldBe(Rev(3));
+        deleted.MarkerRevision.ShouldBe(Rev(4));
         deleted.ObjectsDeleted.ShouldBe(3);
         deleted.Deletion!.DeletedBy.ShouldBe("usman@DEV-LAPTOP");
         world.Store.BlobNames.ShouldBe([ShareLayout.For(shareId).Manifest]);
         Manifest head = await world.HeadAsync(shareId);
         head.IsDeleted.ShouldBeTrue();
         head.Entries.ShouldBeEmpty();
-        head.Revision.ShouldBe(Rev(3));
+        head.Revision.ShouldBe(Rev(4));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class DeleteShareTests
 
         DeleteShareResponse deleted = (await a.DeleteAsync()).ShouldSucceed();
 
-        deleted.MarkerRevision.ShouldBe(Rev(3)); // 2 was the other machine's commit
+        deleted.MarkerRevision.ShouldBe(Rev(4)); // 3 was the other machine's commit
         (await world.HeadAsync(shareId)).IsDeleted.ShouldBeTrue();
         world.Time.Delays.Count.ShouldBe(1);
     }

@@ -228,7 +228,8 @@ aws s3 rm s3://mysynccli-publish/p/mysync-test.txt
 Then:
 
 ```bash
-mysync sync --name first-share        # in a folder with a few files
+mysync init --name first-share        # in a folder with a few files: a new, empty share
+mysync sync                           # uploads them
 mysync shares
 ```
 

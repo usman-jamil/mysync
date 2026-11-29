@@ -18,7 +18,8 @@ using SharedKernel;
 namespace MySync.Application.Shares.Clone;
 
 /// <summary>
-/// <c>mysync sync &lt;name|shareId&gt;</c> (CLAUDE.md §9): download a share into an empty folder. With
+/// The clone that <c>mysync clone</c> runs in its target folder (CLAUDE.md §9,
+/// <see cref="CloneInto.CloneIntoFolderCommand"/>): download a share into an empty folder. With
 /// <c>--force</c> the folder may hold files; they are merged against an empty base, so nothing is
 /// overwritten: same content is a no-op, different content a conflict, local-only files are uploaded.
 /// </summary>

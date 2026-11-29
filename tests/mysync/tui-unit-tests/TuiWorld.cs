@@ -12,7 +12,7 @@ using MySync.Application.Abstractions.State;
 using MySync.Application.Abstractions.Storage;
 using MySync.Application.Session;
 using MySync.Application.Shares.Clone;
-using MySync.Application.Shares.Create;
+using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Shares;
 using MySync.Testing;
@@ -98,15 +98,18 @@ internal sealed class TuiMachine
     }
 
     public async Task<ShareId> CreateAsync(string name) =>
-        (await Send<CreateShareCommand, CreateShareResponse>(new CreateShareCommand(ShareName.Create(name).Value))).Value.ShareId;
+        (await CreatedShare.InitAndSyncAsync(
+            Send<InitShareCommand, InitShareResponse>,
+            Send<RunSyncCommand, SyncReport>,
+            new InitShareCommand(ShareName.Create(name).Value))).Value.ShareId;
 
     public async Task CloneAsync(string name) =>
         (await Send<CloneShareCommand, SyncReport>(new CloneShareCommand(ShareReference.Parse(name).Value))).IsSuccess.ShouldBeTrue();
 
     public async Task SyncAsync() => (await Send<RunSyncCommand, SyncReport>(new RunSyncCommand())).IsSuccess.ShouldBeTrue();
 
-    public Task<Result<InitializeEmptyShareResponse>> InitializeAsync(string name) =>
-        Send<InitializeEmptyShareCommand, InitializeEmptyShareResponse>(new InitializeEmptyShareCommand(ShareName.Create(name).Value));
+    public Task<Result<InitShareResponse>> InitializeAsync(string name) =>
+        Send<InitShareCommand, InitShareResponse>(new InitShareCommand(ShareName.Create(name).Value));
 
     public TuiRuntime Runtime(ScriptedTerminal terminal, Func<TuiState, Frame>? render = null) =>
         new(terminal, Session, new TuiOptions(false, ColorDepth.TrueColor, Folder.RootPath, "APP-SRV-02", Name), TimeProvider.System, render: render);
