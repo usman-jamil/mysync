@@ -6,6 +6,11 @@
     <!-- Renaming the tool? See the note at the top of CLAUDE.md. -->
     <AssemblyName>mysync</AssemblyName>
     <!-- Overridden by the release workflow with -p:Version=<tag>. -->
+    <!--
+      No reflection-based JSON, in every build: the trimmed release binary has none, so the tests that
+      run `dotnet mysync.dll` fail the same way if anything relies on it (JSON is source-generated).
+    -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
 
   <!--

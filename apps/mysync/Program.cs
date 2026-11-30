@@ -121,6 +121,9 @@ ConsoleApp.LogError = message =>
     Console.Error.WriteLine(message);
 };
 
+// Repeated options arrive as one JSON array (KnownCommands.ArrangeForParsing); read it without reflection.
+ConsoleApp.JsonSerializerOptions = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = CliArgumentsJsonContext.Default };
+
 await using var serviceProviderFactory = new HostServiceProviderFactory(builder);
 
 ConsoleApp.ConsoleAppBuilder app = ConsoleApp.Create()
