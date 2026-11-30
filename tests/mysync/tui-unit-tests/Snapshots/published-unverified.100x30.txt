@@ -16,11 +16,11 @@
   │  | sh                                                                                        │…
   │ irm https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/download.ps1 | iex │
   │                                                                                              │
-  │ The link is also in the activity list. Take it down with: mysync unpublish                   │
-  │ 4fQ9xK2mT7bV1nR8sL3pZa                                                                       │
+  │ The link is also in the activity list. To take it down: P, then u.                           │
   │                                                                                              │
   │  Esc  Close                                                                                  │
   └──────────────────────────────────────────────────────────────────────────────────────────────┘
+       run.sh                              ✓ synced                 220 B
      LICENSE                               ✓ synced                1.1 KB
      README.md                             ✓ synced                1.5 KB
      old-readme.txt                        − deleted here          2.0 KB  will leave the share
@@ -47,11 +47,11 @@ ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
-ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
-ddmtmmmmmmmmmmmmmmmmmmmmmmtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmtKKKKKmmmmmmmmmmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..ggKKKKKggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................

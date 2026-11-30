@@ -72,6 +72,28 @@ public sealed class PublicationLayout
     /// The link people open: the folder where the host serves index documents (Azure's static
     /// website), else the folder's <c>index.html</c> (S3's REST endpoint serves no index documents).
     /// </summary>
+    /// <summary>The folder of a publication's link (<see cref="Url"/>): the link itself, or it without <c>index.html</c>.</summary>
+    public static Uri FolderOf(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        string link = url.AbsoluteUri;
+        return link.EndsWith("/" + IndexDocument, StringComparison.Ordinal) ? new Uri(link[..^IndexDocument.Length]) : url;
+    }
+
+    /// <summary>The one-liner that downloads a whole publication on macOS and Linux (<see cref="ShellScript"/>).</summary>
+    public static string ShellCommand(Uri folderUrl)
+    {
+        ArgumentNullException.ThrowIfNull(folderUrl);
+        return $"curl -fsSL {folderUrl.AbsoluteUri}{ShellScript} | sh";
+    }
+
+    /// <summary>The same in PowerShell (<see cref="PowerShellScript"/>).</summary>
+    public static string PowerShellCommand(Uri folderUrl)
+    {
+        ArgumentNullException.ThrowIfNull(folderUrl);
+        return $"irm {folderUrl.AbsoluteUri}{PowerShellScript} | iex";
+    }
+
     public Uri Url(Uri baseUrl, bool servesIndexDocuments = true)
     {
         Uri folder = FolderUrl(baseUrl);

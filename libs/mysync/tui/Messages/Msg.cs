@@ -1,4 +1,5 @@
 using MySync.Application.Conflicts.Diff;
+using MySync.Application.Publishing.List;
 using MySync.Application.Session;
 using SharedKernel;
 
@@ -47,6 +48,9 @@ public sealed record Tick(DateTimeOffset Now) : Msg;
 
 /// <summary>The diff of a path came back (or failed).</summary>
 public sealed record DiffLoaded(string Path, DiffResponse? Diff, Error? Error) : Msg;
+
+/// <summary>The share's publications came back (or reading them failed).</summary>
+public sealed record PublicationsLoaded(PublicationListResponse? Response, Error? Error) : Msg;
 
 /// <summary>The session refused to start a job (busy, an invalid push, …).</summary>
 public sealed record Refused(Error Error) : Msg;

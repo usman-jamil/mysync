@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using MySync.Application.Abstractions.Progress;
 using MySync.Application.Abstractions.Publishing;
+using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Domain.Manifests;
@@ -145,6 +146,32 @@ internal static class Fixtures
         verified ? null : "404 Not Found",
         [],
         []);
+
+    public static Publication Record(string id, string title, PublicationStatus status, int minutesAgo, long revision = 42) => new(
+        PublishId.TryParse(id, out PublishId? publishId) ? publishId! : throw new InvalidOperationException(),
+        status,
+        title,
+        Revision.TryCreate(revision, out Revision? rev) ? rev! : throw new InvalidOperationException(),
+        4,
+        12_288,
+        Now.AddMinutes(-minutesAgo),
+        "usman@DEV-LAPTOP",
+        "teampublish",
+        $"https://teampublish.z13.web.core.windows.net/p/{id}/",
+        "sha256:592cc1ec0e8772de");
+
+    /// <summary>The publications screen with three records: published today, a failed one, an older published one (given oldest first, as the registry keeps them).</summary>
+    public static TuiState PublicationsScreen(int width = 100, int height = 30, bool ascii = false, params Publication[] records)
+    {
+        TuiState state = TuiUpdate.Update(MainScreen(width, height, ascii), new KeyPressed(KeyInput.Of('P'))).State;
+        Publication[] all = records.Length > 0 ? records :
+        [
+            Record("2bQ9xK2mT7bV1nR8sL3pZb", "Q2 reports", PublicationStatus.Published, 60 * 24 * 40, revision: 17),
+            Record("3cQ9xK2mT7bV1nR8sL3pZc", "app-config", PublicationStatus.Failed, 60 * 3, revision: 41),
+            Record(PublishId.Value, "Q3 reports", PublicationStatus.Published, 12),
+        ];
+        return Apply(state, new PublicationsLoaded(new PublicationListResponse(ShareId, [.. all]), null));
+    }
 
     /// <summary>A publish in progress: the files being copied.</summary>
     public static TuiState Publishing(int width = 100, int height = 30, bool ascii = false)

@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Conflicts.Resolve;
+using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
+using MySync.Application.Publishing.Unpublish;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Paths;
@@ -54,6 +56,12 @@ public interface IFolderSession : IAsyncDisposable
     /// anyone with the link can open. <paramref name="title"/> <c>null</c> for the default. No rescan follows.
     /// </summary>
     Result Publish(string? title);
+
+    /// <summary><c>unpublish</c> of one of this folder's share's publications: its link dies first. No rescan follows.</summary>
+    Result Unpublish(string publishId);
+
+    /// <summary>The share's publications, as <c>mysync publications</c> lists them (read-only; allowed while a job runs).</summary>
+    Task<Result<PublicationListResponse>> ListPublicationsAsync(CancellationToken cancellationToken);
 
     /// <summary>The <c>diff</c> of one path (read-only; allowed while a job runs).</summary>
     Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken);
@@ -180,6 +188,26 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
             return published.IsSuccess ? new JobResult(Publish: published.Value) : Result.Failure<JobResult>(published.Error);
         },
         rescanAfter: false);
+
+    public Result Unpublish(string publishId)
+    {
+        ArgumentNullException.ThrowIfNull(publishId);
+        return Start(
+            new SessionJob(JobKind.Unpublish, "unpublish", PublishId: publishId),
+            async (_, ct) =>
+            {
+                Result<UnpublishReport> removed = await SendAsync<UnpublishCommand, UnpublishReport>(new UnpublishCommand(publishId), ct);
+                return removed.IsSuccess ? new JobResult(Unpublish: removed.Value) : Result.Failure<JobResult>(removed.Error);
+            },
+            rescanAfter: false);
+    }
+
+    public async Task<Result<PublicationListResponse>> ListPublicationsAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IQueryHandler<ListPublicationsQuery, PublicationListResponse>>()
+            .Handle(new ListPublicationsQuery(), cancellationToken);
+    }
 
     public async Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken)
     {

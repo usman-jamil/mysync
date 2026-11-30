@@ -1,14 +1,14 @@
  mysync · app-config                                                               C:\deploy\config
  share revision 42 · last changed by ali@SERVER01                             scanned 2 minutes ago
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-  ✓ Everything is ┌──────────────────────────────────────────────────────────────┐
-──────────────────│ Publish a public copy                                        │──────────────────
- Show:   All 2   H│                                                              │         / search
+  Publications  re┌──────────────────────────────────────────────────────────────┐
+                  │ Publish a public copy                                        │
+   Title          │                                                              │  Published
                   │ Share  app-config  revision 42 · 2 files                     │
-   Name           │                                                              │
- ▸ ▾ docs/        │ Anyone with the link can browse and download every file of   │
-       guide.md   │ this revision. The link is its only secret, and it stays     │
-     README.md    │ up until it is unpublished (mysync unpublish).               │
+                  │                                                              │
+                  │ Anyone with the link can browse and download every file of   │
+                  │ this revision. The link is its only secret, and it stays     │
+                  │ up until it is unpublished (mysync unpublish).               │
                   │                                                              │
                   │ Title on the page                                            │
                   │  Q3 reports                                                  │
@@ -21,13 +21,13 @@
 
 
 
-
-
-
-
- 3 of 3 rows                                                        storage teamstore/mysync · gzip
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   r  Rescan    s  Sync    p  Push    P  Publish    c  Conflicts    q  Quit    f  Filter    ?  Help
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+   n  Publish    Enter  Link    u  Unpublish    r  Reload    Esc  Back    ?  Help
 --- styles (foreground | background; upper case is bold) ---
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................

@@ -131,8 +131,13 @@ public static class Text
             return minutes == 1 ? "1 minute ago" : string.Create(CultureInfo.InvariantCulture, $"{minutes} minutes ago");
         }
 
-        int hours = (int)elapsed.TotalHours;
-        return hours == 1 ? "1 hour ago" : string.Create(CultureInfo.InvariantCulture, $"{hours} hours ago");
+        if (elapsed < TimeSpan.FromDays(2))
+        {
+            int hours = (int)elapsed.TotalHours;
+            return hours == 1 ? "1 hour ago" : string.Create(CultureInfo.InvariantCulture, $"{hours} hours ago");
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)elapsed.TotalDays} days ago");
     }
 
     private static string Take(string text, int cells)

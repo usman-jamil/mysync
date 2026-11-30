@@ -14,11 +14,11 @@
   | irm https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZ |
   | a/download.ps1 | iex                                                     |
   |                                                                          |
-  | The link is also in the activity list. Take it down with: mysync         |
-  | unpublish 4fQ9xK2mT7bV1nR8sL3pZa                                         |
+  | The link is also in the activity list. To take it down: P, then u.       |
   |                                                                          |
   |  Esc  Close                                                              |
   +--------------------------------------------------------------------------+
+       install-2026-11-22.log                  v new in share          1.3 MB
  19 of 19 rows                                  storage teamstore/mysync - gzip
 --------------------------------------------------------------------------------
    r  Rescan    s  Sync 6 changes    p  Push    P  Publish    ?  Help
@@ -39,11 +39,11 @@ ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
-ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
-ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmtKKKKKmmmmmmmmmmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..ggKKKKKggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................

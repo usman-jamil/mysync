@@ -1,33 +1,33 @@
  mysync · app-config                                                               C:\deploy\config
  share revision 42 · last changed by ali@SERVER01                             scanned 2 minutes ago
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-  ↑ 2 to upload 9.┌──────────────────────────────────────────────────────────────┐   1 skipped
-──────────────────│ Publish a public copy                                        │──────────────────
- Show:   All 13   │                                                              │         / search
+  Publications  re┌──────────────────────────────────────────────────────────────┐
+                  │ Publish a public copy                                        │
+   Title          │                                                              │  Published
                   │ Share  app-config  revision 42 · 9 files                     │
-   Name           │                                                              │
- ▸ ▾ cache/       │ Anyone with the link can browse and download every file of   │
-       build.tmp  │ this revision. The link is its only secret, and it stays     │ by .mysyncignore
-   ▾ config/      │ up until it is unpublished (mysync unpublish).               │
-       app.staging│                                                              │VER01 · rev 42
-       app.yml    │ 4 changes here aren't synced and won't be in it: it is the   │1:02
-       secrets.tem│ share as it is now. Esc, then s, to sync first.              │
-   ▾ data/        │                                                              │
-       locked.db  │ Title on the page                                            │n use by another…
-   ▾ deploy/      │  config                                                      │
-       deploy.ps1 │                                                              │des changed it
-       notes.md   │  Enter  Publish     Esc  Cancel                              │0:47
-   ▾ logs/        └──────────────────────────────────────────────────────────────┘
-       install-2026-11-22.log              ↓ new in share          1.3 MB  ali@SERVER01 · rev 42
-   ▾ scripts/
-       run.sh                              ✓ synced                 220 B
-     LICENSE                               ✓ synced                1.1 KB
-     README.md                             ✓ synced                1.5 KB
-     old-readme.txt                        − deleted here          2.0 KB  will leave the share
-     retired.cfg                           − deleted in share       300 B  will be deleted here
- 19 of 19 rows                                                      storage teamstore/mysync · gzip
+                  │                                                              │
+                  │ Anyone with the link can browse and download every file of   │
+                  │ this revision. The link is its only secret, and it stays     │
+                  │ up until it is unpublished (mysync unpublish).               │
+                  │                                                              │
+                  │ 4 changes here aren't synced and won't be in it: it is the   │
+                  │ share as it is now. Esc, then s, to sync first.              │
+                  │                                                              │
+                  │ Title on the page                                            │
+                  │  config                                                      │
+                  │                                                              │
+                  │  Enter  Publish     Esc  Cancel                              │
+                  └──────────────────────────────────────────────────────────────┘
+
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   r  Rescan    s  Sync 6 changes    p  Push    P  Publish    c  Conflicts    q  Quit    ?  Help
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+   n  Publish    Enter  Link    u  Unpublish    r  Reload    Esc  Back    ?  Help
 --- styles (foreground | background; upper case is bold) ---
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ....................................................................................................

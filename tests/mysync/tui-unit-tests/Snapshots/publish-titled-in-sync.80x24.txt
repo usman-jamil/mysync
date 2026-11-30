@@ -1,27 +1,27 @@
  mysync · app-config                                           C:\deploy\config
  share revision 42 · last changed by ali@SERVER01         scanned 2 minutes ago
 ────────────────────────────────────────────────────────────────────────────────
-  ✓ Ever┌──────────────────────────────────────────────────────────────┐
-────────│ Publish a public copy                                        │────────
- Show:  │                                                              │ search
+  Public┌──────────────────────────────────────────────────────────────┐
+        │ Publish a public copy                                        │
+   Title│                                                              │d
         │ Share  app-config  revision 42 · 2 files                     │
-   Name │                                                              │ Size
- ▸ ▾ doc│ Anyone with the link can browse and download every file of   │
-       g│ this revision. The link is its only secret, and it stays     │.0 KB
-     REA│ up until it is unpublished (mysync unpublish).               │.0 KB
+        │                                                              │
+        │ Anyone with the link can browse and download every file of   │
+        │ this revision. The link is its only secret, and it stays     │
+        │ up until it is unpublished (mysync unpublish).               │
         │                                                              │
         │ Title on the page                                            │
         │  Q3 reports                                                  │
         │                                                              │
         │  Enter  Publish     Esc  Cancel                              │
         └──────────────────────────────────────────────────────────────┘
-
-
-
-
- 3 of 3 rows                                    storage teamstore/mysync · gzip
 ────────────────────────────────────────────────────────────────────────────────
-   r  Rescan    s  Sync    p  Push    P  Publish    c  Conflicts    ?  Help
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+   n  Publish    Enter  Link    u  Unpublish    r  Reload    ?  Help
 --- styles (foreground | background; upper case is bold) ---
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................

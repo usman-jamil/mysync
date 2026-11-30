@@ -61,9 +61,9 @@ public sealed record PublishReport(
     ImmutableArray<UnpublishablePath> Skipped,
     ImmutableArray<string> Warnings)
 {
-    public string ShellCommand => $"curl -fsSL {FolderUrl.AbsoluteUri}{PublicationLayout.ShellScript} | sh";
+    public string ShellCommand => PublicationLayout.ShellCommand(FolderUrl);
 
-    public string PowerShellCommand => $"irm {FolderUrl.AbsoluteUri}{PublicationLayout.PowerShellScript} | iex";
+    public string PowerShellCommand => PublicationLayout.PowerShellCommand(FolderUrl);
 }
 
 internal sealed class PublishShareCommandValidator : AbstractValidator<PublishShareCommand>

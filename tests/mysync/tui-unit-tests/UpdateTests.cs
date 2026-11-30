@@ -408,9 +408,9 @@ public class UpdateTests
     [Fact]
     public void Publish_Should_OpenADialog_SayingItIsPublic_AndWhatIsntSyncedYet()
     {
-        (TuiState state, ImmutableArray<Effect> effects) = Press(MainScreen(), KeyInput.Of('P'));
+        (TuiState state, ImmutableArray<Effect> effects) = Press(MainScreen(), KeyInput.Of('P'), KeyInput.Of('n'));
 
-        effects.ShouldBeEmpty();
+        effects.ShouldBe([new LoadPublications()]); // P reads the list; n only opens the dialog
         PublishDialog dialog = state.Dialog.ShouldBeOfType<PublishDialog>();
         (dialog.Revision, dialog.Files, dialog.Unsynced, dialog.Title, dialog.DefaultTitle).ShouldBe((42L, 9, 4, string.Empty, "config"));
     }
@@ -418,7 +418,7 @@ public class UpdateTests
     [Fact]
     public void ThePublishDialog_Should_PublishWithTheDefaultTitle_OrTheOneTyped_AndEscCancels()
     {
-        TuiState open = Press(MainScreen(), KeyInput.Of('P')).State;
+        TuiState open = Press(MainScreen(), KeyInput.Of('P'), KeyInput.Of('n')).State;
 
         (TuiState defaulted, ImmutableArray<Effect> plain) = Press(open, Key(KeyCode.Enter));
         plain.ShouldBe([new StartPublish(null)]);
@@ -439,7 +439,7 @@ public class UpdateTests
     [Fact]
     public void ATitle_Should_StopAtTheLongestOneAPublicationTakes()
     {
-        TuiState state = Type(Press(MainScreen(), KeyInput.Of('P')).State, new string('a', PublishDialog.MaxTitleLength + 5)).State;
+        TuiState state = Type(Press(MainScreen(), KeyInput.Of('P'), KeyInput.Of('n')).State, new string('a', PublishDialog.MaxTitleLength + 5)).State;
 
         state.Dialog.ShouldBeOfType<PublishDialog>().Title.Length.ShouldBe(PublishDialog.MaxTitleLength);
     }
@@ -447,7 +447,7 @@ public class UpdateTests
     [Fact]
     public void Publish_OfAnEmptyShare_WhileBusy_OrAfterAFailedRescan_Should_SaySo_AndOpenNothing()
     {
-        TuiState empty = Press(MainScreen(status: StatusOf([Entry("a.txt", FileStatus.NewHere)], 0)), KeyInput.Of('P')).State;
+        TuiState empty = Press(MainScreen(status: StatusOf([Entry("a.txt", FileStatus.NewHere)], 0)), KeyInput.Of('P'), KeyInput.Of('n')).State;
         empty.Dialog.ShouldBeNull();
         empty.Banner!.Text.ShouldContain("nothing to publish");
 
@@ -456,7 +456,7 @@ public class UpdateTests
         busy.Banner!.Text.ShouldStartWith("Wait for the sync to finish");
 
         TuiState failed = Apply(Apply(MainScreen(), new SessionMsg(new JobStarted(SessionJob.Rescan))), new SessionMsg(new JobFailed(SessionJob.Rescan, StorageErrors.Unreachable)));
-        Press(failed, KeyInput.Of('P')).State.Dialog.ShouldBeNull();
+        Press(failed, KeyInput.Of('P'), KeyInput.Of('n')).State.Dialog.ShouldBeNull();
     }
 
     [Fact]
@@ -507,5 +507,99 @@ public class UpdateTests
         state.Job.ShouldBeNull();
         state.Banner!.Text.ShouldContain("MYSYNC_PUBLISH_BASE_URL");
         state.Activity[0].Text.ShouldStartWith("Publish failed:");
+    }
+
+    [Fact]
+    public void P_Should_OpenThePublications_AndReadThem_NewestFirst()
+    {
+        (TuiState opened, ImmutableArray<Effect> effects) = Press(MainScreen(), KeyInput.Of('P'));
+
+        effects.ShouldBe([new LoadPublications()]);
+        opened.Screen.ShouldBe(Screen.Publications);
+        opened.Publications!.Loading.ShouldBeTrue();
+
+        TuiState listed = PublicationsScreen();
+        listed.Publications!.Loading.ShouldBeFalse();
+        listed.Publications.Items.Select(item => item.Title).ShouldBe(["Q3 reports", "app-config", "Q2 reports"]);
+        listed.Publications.Current!.Title.ShouldBe("Q3 reports");
+
+        Press(listed, Key(KeyCode.Escape)).State.Screen.ShouldBe(Screen.Main);
+    }
+
+    [Fact]
+    public void Enter_Should_ShowAPublishedLink_AndSayWhyAFailedOneHasNone()
+    {
+        TuiState state = PublicationsScreen();
+
+        Press(state, Key(KeyCode.Enter)).State.Dialog.ShouldBeOfType<PublicationLinkDialog>().Publication.Title.ShouldBe("Q3 reports");
+
+        TuiState failed = Press(state, Key(KeyCode.Down), Key(KeyCode.Enter)).State;
+        failed.Dialog.ShouldBeNull();
+        failed.Banner!.Text.ShouldContain("failed: it never went up");
+    }
+
+    [Fact]
+    public void Unpublish_Should_AskFirst_ThenTakeTheHighlightedOneDown()
+    {
+        TuiState state = Press(PublicationsScreen(), Key(KeyCode.Down), Key(KeyCode.Down)).State;
+
+        (TuiState asked, ImmutableArray<Effect> none) = Press(state, KeyInput.Of('u'));
+        none.ShouldBeEmpty();
+        ConfirmDialog confirm = asked.Dialog.ShouldBeOfType<ConfirmDialog>();
+        (confirm.Kind, confirm.Title, confirm.Target).ShouldBe((ConfirmKind.Unpublish, "Take down Q2 reports?", "2bQ9xK2mT7bV1nR8sL3pZb"));
+        Press(asked, Key(KeyCode.Enter)).Effects.ShouldBeEmpty(); // Enter alone does nothing
+
+        (TuiState started, ImmutableArray<Effect> effects) = Press(asked, KeyInput.Of('y'));
+        effects.ShouldBe([new StartUnpublish("2bQ9xK2mT7bV1nR8sL3pZb")]);
+        started.Running!.Kind.ShouldBe(JobKind.Unpublish);
+        started.Job.ShouldBeNull(); // quick: no progress view
+
+        Press(asked, KeyInput.Of('n')).State.Dialog.ShouldBeNull();
+    }
+
+    [Fact]
+    public void AFinishedUnpublish_Should_SaySo_AndReadTheListAgain()
+    {
+        TuiState state = Press(Press(PublicationsScreen(), KeyInput.Of('u')).State, KeyInput.Of('y')).State;
+        SessionJob job = state.Running!;
+        state = Apply(state, new SessionMsg(new JobStarted(job)));
+
+        (TuiState done, ImmutableArray<Effect> effects) = TuiUpdate.Update(state, new SessionMsg(new JobFinished(job, new JobResult(
+            Unpublish: new MySync.Application.Publishing.Unpublish.UnpublishReport(ShareId, PublishId, "https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/", 12)))));
+
+        effects.ShouldBe([new LoadPublications()]);
+        done.Running.ShouldBeNull();
+        done.Banner!.Text.ShouldBe("✓ Took down Q3 reports. Its link no longer works.");
+        done.Activity[0].Text.ShouldStartWith("Unpublished Q3 reports (12 files removed)");
+    }
+
+    [Fact]
+    public void AFinishedPublish_Should_ReadTheListAgain_OnceItHasBeenShown()
+    {
+        TuiState never = Apply(Publishing(), new SessionMsg(new JobStarted(SessionJob.Publish)));
+        TuiUpdate.Update(never, new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication())))).Effects.ShouldBeEmpty();
+
+        TuiState shown = Publishing() with { Publications = PublicationsScreen().Publications };
+        TuiUpdate.Update(shown, new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication())))).Effects.ShouldBe([new LoadPublications()]);
+    }
+
+    [Fact]
+    public void Unpublish_WhileAJobRuns_Should_Wait()
+    {
+        TuiState state = PublicationsScreen() with { Running = SessionJob.Sync };
+
+        TuiState refused = Press(state, KeyInput.Of('u')).State;
+
+        refused.Dialog.ShouldBeNull();
+        refused.Banner!.Text.ShouldStartWith("Wait for the sync to finish");
+    }
+
+    [Fact]
+    public void ListsThatCouldntBeRead_Should_ShowWhy()
+    {
+        TuiState state = Apply(Press(MainScreen(), KeyInput.Of('P')).State, new PublicationsLoaded(null, MySync.Domain.Configuration.ConfigurationErrors.Missing("AZURE_STORAGE_CONNECTION_STRING")));
+
+        state.Publications!.Error!.ShouldContain("AZURE_STORAGE_CONNECTION_STRING");
+        state.Publications.Loading.ShouldBeFalse();
     }
 }

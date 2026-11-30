@@ -3,10 +3,12 @@ using System.Globalization;
 using MySync.Application.Abstractions.Progress;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Publishing.Publish;
+using MySync.Application.Publishing.Unpublish;
 using MySync.Application.Session;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Diffing;
+using MySync.Domain.Publishing;
 using MySync.Domain.Session;
 using MySync.Domain.Shares;
 using MySync.Domain.Sync;
@@ -51,8 +53,9 @@ public static class TuiUpdate
             KeyPressed pressed => OnKey(state, pressed.Key),
             Resized resized => (Clamp(state with { Width = resized.Width, Height = resized.Height }), None),
             Tick tick => (state with { Now = tick.Now }, None),
-            SessionMsg session => (OnSession(state, session.Event), None),
+            SessionMsg session => OnSessionMsg(state, session.Event),
             DiffLoaded loaded => (OnDiffLoaded(state, loaded), None),
+            PublicationsLoaded loaded => (OnPublicationsLoaded(state, loaded), None),
             Refused refused => (Refuse(state, refused.Error), None),
             LogLine line => (Note(state, line.Text, Role.Conflict), None),
             _ => (state, None),
@@ -92,6 +95,7 @@ public static class TuiUpdate
         {
             Screen.Conflicts => OnConflictsKey(state, key),
             Screen.Diff => OnDiffKey(state, key),
+            Screen.Publications => OnPublicationsKey(state, key),
             _ => OnMainKey(state, key),
         };
     }
@@ -189,7 +193,7 @@ public static class TuiUpdate
             'r' => StartRescan(state),
             's' => StartSync(state),
             'p' => (OpenPush(state), None),
-            'P' => (OpenPublish(state), None),
+            'P' => OpenPublications(state),
             'c' => (state with { Screen = Screen.Conflicts, ConflictIndex = 0, Banner = null }, None),
             'f' => (WithFilter(state, (ListFilter)(((int)state.Filter + 1) % 6)), None),
             'F' => (WithFilter(state, (ListFilter)(((int)state.Filter + 5) % 6)), None),
@@ -271,6 +275,94 @@ public static class TuiUpdate
             Dialog = new PushDialog(row.Path, row.IsFolder, onDisk.Count, onDisk.Sum(entry => entry.Size ?? 0), string.Empty, Create: false, PushField.Share, Error: null),
             Banner = null,
         };
+    }
+
+    /// <summary><c>P</c>: the publications screen, read fresh each time it opens (the last list stays shown meanwhile).</summary>
+    private static (TuiState, ImmutableArray<Effect>) OpenPublications(TuiState state) =>
+        (state with { Screen = Screen.Publications, Publications = PublicationsView.Load(state.Publications), Banner = null }, [new LoadPublications()]);
+
+    private static (TuiState, ImmutableArray<Effect>) OnPublicationsKey(TuiState state, KeyInput key)
+    {
+        PublicationsView view = state.Publications ?? PublicationsView.Load(null);
+        TuiState Moved(int by) => state with { Publications = view with { Selected = Math.Clamp(view.Selected + by, 0, Math.Max(0, view.Items.Length - 1)) } };
+
+        switch (key.Code)
+        {
+            case KeyCode.Up:
+                return (Moved(-1), None);
+            case KeyCode.Down:
+                return (Moved(1), None);
+            case KeyCode.Escape:
+                return (state with { Screen = Screen.Main, Banner = null }, None);
+            case KeyCode.Enter:
+                return (ShowLink(state, view.Current), None);
+            case KeyCode.Character:
+                break;
+            default:
+                return (state, None);
+        }
+
+        return key.Character switch
+        {
+            'k' => (Moved(-1), None),
+            'j' => (Moved(1), None),
+            'n' => (OpenPublish(state), None),
+            'u' => (AskToUnpublish(state, view.Current), None),
+            'r' => (state with { Publications = PublicationsView.Load(view) }, [new LoadPublications()]),
+            '?' => (state with { Dialog = new HelpDialog() }, None),
+            'q' => state.IsBusy ? (AskToQuit(state), None) : (state, [new Quit(0)]),
+            _ => (state, None),
+        };
+    }
+
+    private static TuiState ShowLink(TuiState state, Publication? publication) => publication switch
+    {
+        null => state,
+        { Status: PublicationStatus.Published } => state with { Dialog = new PublicationLinkDialog(publication) },
+        _ => state with { Banner = new Banner($"This publication is {Status(publication.Status)}: it never went up, so it has no working link. Press u to remove what is left of it.", Role.Muted) },
+    };
+
+    private static TuiState AskToUnpublish(TuiState state, Publication? publication)
+    {
+        if (state.IsBusy)
+        {
+            return Busy(state);
+        }
+
+        if (publication is null)
+        {
+            return state;
+        }
+
+        ImmutableArray<string> lines = publication.Status == PublicationStatus.Published
+            ? [$"The link stops working at once, for everyone who has it: {publication.Url}", "The share and this folder don't change. To publish again, press n (it gets a new link)."]
+            : [$"It is {Status(publication.Status)}; this removes whatever of it reached the publishing account, and its record."];
+        return state with
+        {
+            Dialog = new ConfirmDialog(ConfirmKind.Unpublish, $"Take down {publication.Title}?", lines, "Unpublish", publication.Id.Value),
+            Banner = null,
+        };
+    }
+
+    internal static string Status(PublicationStatus status) => status switch
+    {
+        PublicationStatus.Published => "published",
+        PublicationStatus.Pending => "pending",
+        _ => "failed",
+    };
+
+    private static TuiState OnPublicationsLoaded(TuiState state, PublicationsLoaded loaded)
+    {
+        PublicationsView view = state.Publications ?? PublicationsView.Load(null);
+        if (loaded.Response is not { } response)
+        {
+            return state with { Publications = view with { Loading = false, Error = loaded.Error?.Description ?? "The publications couldn't be read." } };
+        }
+
+        string? current = view.Current?.Id.Value;
+        ImmutableArray<Publication> items = [.. response.Publications.OrderByDescending(publication => publication.CreatedUtc)];
+        int selected = current is null ? 0 : Math.Max(0, items.IndexOf(items.FirstOrDefault(publication => publication.Id.Value == current)!));
+        return state with { Publications = new PublicationsView(false, items, Math.Clamp(selected, 0, Math.Max(0, items.Length - 1)), null) };
     }
 
     /// <summary>
@@ -500,11 +592,24 @@ public static class TuiUpdate
         {
             ConfirmKind.MassDelete => (closed with { Running = SessionJob.Sync }, [new StartSync(AllowMassDelete: true)]),
             ConfirmKind.LargeUpload => (closed with { Running = SessionJob.Sync }, [new StartSync(AllowMassDelete: false)]),
+            ConfirmKind.Unpublish when confirm.Target is { } id && !state.IsBusy =>
+                (closed with { Running = new SessionJob(JobKind.Unpublish, "unpublish", PublishId: id) }, [new StartUnpublish(id)]),
+            ConfirmKind.Unpublish => (Busy(closed), None),
             _ => (closed, [new CancelJob(), new Quit(0)]),
         };
     }
 
     // ----- session events -----
+
+    /// <summary>A publish or unpublish that ends (either way) changes the list: read it again if it has been shown.</summary>
+    private static (TuiState, ImmutableArray<Effect>) OnSessionMsg(TuiState state, SessionEvent sessionEvent)
+    {
+        TuiState next = OnSession(state, sessionEvent);
+        bool changesPublications = sessionEvent is JobFinished { Job.Kind: JobKind.Publish or JobKind.Unpublish } or JobFailed { Job.Kind: JobKind.Publish or JobKind.Unpublish };
+        return changesPublications && next.Publications is { } view
+            ? (next with { Publications = PublicationsView.Load(view) }, [new LoadPublications()])
+            : (next, None);
+    }
 
     private static TuiState OnSession(TuiState state, SessionEvent sessionEvent) => sessionEvent switch
     {
@@ -522,9 +627,9 @@ public static class TuiUpdate
 
     private static TuiState OnJobStarted(TuiState state, SessionJob job)
     {
-        if (job.Kind == JobKind.Rescan)
+        if (job.Kind is JobKind.Rescan or JobKind.Unpublish)
         {
-            return state with { Running = job };
+            return state with { Running = job }; // quick: the header says so, no progress view
         }
 
         return state with { Running = job, Job = NewJob(state, job), Banner = null, Dialog = state.Dialog is HelpDialog ? null : state.Dialog };
@@ -609,6 +714,11 @@ public static class TuiUpdate
         if (result.Publish is { } publish)
         {
             return Published(done, publish);
+        }
+
+        if (result.Unpublish is { } unpublish)
+        {
+            return Unpublished(done, unpublish);
         }
 
         return done;
@@ -701,6 +811,13 @@ public static class TuiUpdate
         }
 
         return next;
+    }
+
+    private static TuiState Unpublished(TuiState state, UnpublishReport report)
+    {
+        string title = state.Publications?.Items.FirstOrDefault(publication => publication.Id == report.PublishId)?.Title ?? report.PublishId.Value;
+        TuiState next = state with { Banner = new Banner($"{state.Options.Symbols.Done} Took down {title}. Its link no longer works.", Role.Ok) };
+        return Note(next, $"Unpublished {title} ({Count(report.BlobsDeleted, "file")} removed): {report.Url}", Role.Ok);
     }
 
     private static TuiState OnJobFailed(TuiState state, JobFailed failed)

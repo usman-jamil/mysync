@@ -3,7 +3,7 @@ using MySync.Domain.Sync;
 
 namespace MySync.Tui.Effects;
 
-/// <summary>What Update asks the runtime to do: start a job (rescan, sync, resolve, push, publish), load a diff, cancel, quit. Update itself does no I/O.</summary>
+/// <summary>What Update asks the runtime to do: start a job (rescan, sync, resolve, push, publish, unpublish), load a diff or the publications, cancel, quit. Update itself does no I/O.</summary>
 public abstract record Effect;
 
 public sealed record StartRescan : Effect;
@@ -24,7 +24,12 @@ public sealed record StartPush(string Path, string Share, bool Create) : Effect;
 /// <param name="Title">The page's title; <c>null</c> for the default (the folder's name).</param>
 public sealed record StartPublish(string? Title) : Effect;
 
+public sealed record StartUnpublish(string PublishId) : Effect;
+
 public sealed record LoadDiff(string Path) : Effect;
+
+/// <summary>Read the share's publication records (read-only, also while a job runs).</summary>
+public sealed record LoadPublications : Effect;
 
 public sealed record CancelJob : Effect;
 

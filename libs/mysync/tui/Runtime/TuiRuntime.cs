@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Threading.Channels;
 using MySync.Application.Conflicts.Diff;
+using MySync.Application.Publishing.List;
 using MySync.Application.Session;
 using MySync.Tui.Effects;
 using MySync.Tui.Messages;
@@ -205,8 +206,14 @@ public sealed class TuiRuntime(
                 case StartPublish publish:
                     Refused(session.Publish(publish.Title));
                     break;
+                case StartUnpublish unpublish:
+                    Refused(session.Unpublish(unpublish.PublishId));
+                    break;
                 case LoadDiff diff:
                     _ = LoadDiffAsync(diff.Path);
+                    break;
+                case LoadPublications:
+                    _ = LoadPublicationsAsync();
                     break;
                 case CancelJob:
                     session.Cancel();
@@ -228,6 +235,12 @@ public sealed class TuiRuntime(
         {
             _results.Writer.TryWrite(new Refused(started.Error));
         }
+    }
+
+    private async Task LoadPublicationsAsync()
+    {
+        Result<PublicationListResponse> listed = await session.ListPublicationsAsync(CancellationToken.None);
+        _results.Writer.TryWrite(listed.IsSuccess ? new PublicationsLoaded(listed.Value, null) : new PublicationsLoaded(null, listed.Error));
     }
 
     private async Task LoadDiffAsync(string path)

@@ -1,12 +1,13 @@
  mysync · app-config                                           C:\deploy\config
  share revision 42 · last changed by ali@SERVER01         scanned 2 minutes ago
-──┌──────────────────────────────────────────────────────────────────────────┐──
-  │ Published app-config, but not seen from outside                          │
-──│ revision 42 · 4 files (12.0 KB)                                          │──
- S│                                                                          │h
- P│ Link                                                                     │…
-  │ https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/   │
- ▸│                                                                          │
+────────────────────────────────────────────────────────────────────────────────
+  ┌──────────────────────────────────────────────────────────────────────────┐
+──│ Published app-config, but not seen from outside                          │──
+ S│ revision 42 · 4 files (12.0 KB)                                          │h
+ P│                                                                          │…
+  │ Link                                                                     │
+ ▸│ https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/   │
+  │                                                                          │
   │ It is up, but opening it anonymously failed (404 Not Found).             │
   │ MYSYNC_PUBLISH_BASE_URL may not be this account's public address.        │
   │                                                                          │
@@ -16,13 +17,13 @@
   │ irm https://teampublish.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZ │
   │ a/download.ps1 | iex                                                     │
   │                                                                          │
-  │ The link is also in the activity list. Take it down with: mysync         │
-  │ unpublish 4fQ9xK2mT7bV1nR8sL3pZa                                         │
+  │ The link is also in the activity list. To take it down: P, then u.       │
   │                                                                          │
  1│  Esc  Close                                                              │p
 ──└──────────────────────────────────────────────────────────────────────────┘──
    r  Rescan    s  Sync 6 changes    p  Push    P  Publish    ?  Help
 --- styles (foreground | background; upper case is bold) ---
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 ddmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
@@ -41,8 +42,7 @@ ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
-ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
-ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
+ddmtmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmtttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmtKKKKKmmmmmmmmmmttttttttttttttttttttttttttttttttttttttttttttttttttttttttttmdd | ..ggKKKKKggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..
 ddmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdd | ..gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg..

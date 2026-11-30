@@ -250,6 +250,37 @@ public class FolderSessionTests
     }
 
     [Fact]
+    public async Task ThePublications_Should_BeListed_AndUnpublishTakeOneDown_WithoutARescan()
+    {
+        (SyncWorld world, _, Machine b, ShareId shareId) = await Setup();
+        await RunAsync(b.Session, session => session.Publish("first"));
+        await RunAsync(b.Session, session => session.Publish("second"));
+
+        SharedKernel.Result<MySync.Application.Publishing.List.PublicationListResponse> listed = await b.Session.ListPublicationsAsync(SyncWorld.Ct);
+        listed.ShouldSucceed().Publications.Select(publication => publication.Title).ShouldBe(["first", "second"]);
+        Domain.Publishing.Publication first = listed.Value.Publications[0];
+
+        List<SessionEvent> events = await RunAsync(b.Session, session => session.Unpublish(first.Id.Value));
+
+        Jobs(events).ShouldBe(["started unpublish", "finished unpublish"]);
+        events.OfType<JobStarted>().Single().Job.PublishId.ShouldBe(first.Id.Value);
+        events.OfType<JobFinished>().Single().Result.Unpublish!.PublishId.ShouldBe(first.Id);
+        world.Publishing.BlobNames.ShouldNotContain(Domain.Publishing.PublicationLayout.For(first.Id).Index);
+        (await b.Session.ListPublicationsAsync(SyncWorld.Ct)).ShouldSucceed().Publications.Select(publication => publication.Title).ShouldBe(["second"]);
+        (await world.HeadAsync(shareId)).Entries.Count.ShouldBe(2); // the share is untouched
+    }
+
+    [Fact]
+    public async Task Unpublish_OfAnIdThatIsntOne_Should_Fail()
+    {
+        (_, _, Machine b, _) = await Setup();
+
+        List<SessionEvent> events = await RunAsync(b.Session, session => session.Unpublish("4fQ9xK2mT7bV1nR8sL3pZa"));
+
+        Jobs(events).ShouldBe(["started unpublish", "failed unpublish: Publish.NotFound"]);
+    }
+
+    [Fact]
     public async Task Publish_WithoutATitle_Should_UseTheDefault_AndAnInvalidOne_Should_Fail()
     {
         (_, _, Machine b, _) = await Setup();

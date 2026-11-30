@@ -3,6 +3,7 @@ using MySync.Application.Abstractions.Progress;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Domain.Manifests;
+using MySync.Domain.Publishing;
 using MySync.Domain.Sync;
 using MySync.Tui.Rendering;
 using MySync.Tui.State;
@@ -48,6 +49,9 @@ public static class Screens
                     break;
                 case Screen.Diff:
                     Diff(frame, state);
+                    break;
+                case Screen.Publications:
+                    PublicationsScreen(frame, state);
                     break;
                 default:
                     Main(frame, state);
@@ -95,6 +99,7 @@ public static class Screens
             JobKind.Resolve => "resolving…",
             JobKind.Push => "pushing…",
             JobKind.Publish => "publishing…",
+            JobKind.Unpublish => "unpublishing…",
             _ => state.ScannedAt is { } at ? $"scanned {Rendering.Text.Ago(at, state.Now)}" : string.Empty,
         };
         int rightWidth = Rendering.Text.Width(right);
@@ -151,7 +156,7 @@ public static class Screens
             ("r", "Rescan"),
             ("s", pending > 0 ? $"Sync {Update.TuiUpdate.Count(pending, "change")}" : "Sync"),
             ("p", "Push"),
-            ("P", "Publish"),
+            ("P", "Publish"), // the publications screen: publish, links, unpublish
             ("c", "Conflicts"),
             ("q", "Quit"),
             ("f", "Filter"), // dropped first when the bar is too narrow; ? lists it
@@ -644,17 +649,94 @@ public static class Screens
         KeyBar(frame, state, [($"{symbols.Up}{symbols.Down}", "Scroll"), ("m", "Keep mine"), ("t", "Keep theirs"), ("Esc", "Back")]);
     }
 
+    // ----- publications -----
+
+    private static void PublicationsScreen(Frame frame, TuiState state)
+    {
+        Symbols symbols = state.Options.Symbols;
+        PublicationsView view = state.Publications ?? PublicationsView.Load(null);
+        int x = 2;
+        x += frame.Put(x, 3, "Publications", new Style(Role.Text, Bold: true));
+        int live = view.Items.Count(item => item.Status == PublicationStatus.Published);
+        string about = (view.Loading && view.Items.IsEmpty, live) switch
+        {
+            (true, _) => "reading the share's records…",
+            (_, 0) => "nothing of this share is public",
+            (_, 1) => "1 public link: anyone who has it can open it",
+            _ => $"{live} public links: anyone who has one can open it",
+        };
+        frame.Put(x + 2, 3, Rendering.Text.Fit(about, state.Width - x - 4, symbols.Ellipsis), new Style(Role.Muted));
+        BannerRow(frame, state, 4);
+
+        int titleWidth = Math.Max(16, state.Width - 64);
+        int statusX = 3 + titleWidth, revisionX = statusX + 13, filesX = revisionX + 10, whenX = filesX + 22;
+        frame.Put(3, 5, "Title", new Style(Role.Muted));
+        frame.Put(statusX, 5, "Status", new Style(Role.Muted));
+        frame.Put(revisionX, 5, "Revision", new Style(Role.Muted));
+        frame.Put(filesX, 5, "Files", new Style(Role.Muted));
+        frame.Put(whenX, 5, "Published", new Style(Role.Muted));
+
+        int y = 6;
+        int detailTop = state.Height - 7;
+        if (view.Error is { } error)
+        {
+            frame.Put(2, y, Rendering.Text.Fit(error, state.Width - 4, symbols.Ellipsis), new Style(Role.Conflict));
+        }
+        else if (view.Items.IsEmpty && !view.Loading)
+        {
+            frame.Put(2, y, "Nothing published yet. Press n to publish the share as it is now.", new Style(Role.Muted));
+        }
+
+        int rows = Math.Max(1, detailTop - y - 1);
+        int start = Math.Clamp(view.Selected - rows + 1, 0, Math.Max(0, view.Items.Length - rows));
+        for (int i = start; i < view.Items.Length && i - start < rows; i++)
+        {
+            Publication item = view.Items[i];
+            bool selected = i == view.Selected;
+            Role bg = selected ? Role.SelectionBg : Role.Background;
+            int row = y + i - start;
+            if (selected)
+            {
+                frame.Fill(0, row, state.Width, 1, new Style(Role.Text, bg));
+                frame.Put(1, row, symbols.Selected, new Style(Role.Text, bg, Bold: true));
+            }
+
+            (string status, Role role) = item.Status switch
+            {
+                PublicationStatus.Published => ($"{symbols.Done} published", Role.Ok),
+                PublicationStatus.Pending => ($"{symbols.Waiting} pending", Role.Here),
+                _ => ($"{symbols.Conflict} failed", Role.Conflict),
+            };
+            frame.Put(3, row, Rendering.Text.Fit(item.Title, titleWidth - 2, symbols.Ellipsis), new Style(Role.Text, bg, Bold: true));
+            frame.Put(statusX, row, status, new Style(role, bg));
+            frame.Put(revisionX, row, item.Revision.Value.ToString(CultureInfo.InvariantCulture), new Style(Role.Text, bg));
+            frame.Put(filesX, row, Rendering.Text.Fit($"{item.Files} {symbols.Dot} {Rendering.Text.Bytes(item.Bytes)}", 20, symbols.Ellipsis), new Style(Role.Text, bg));
+            frame.Put(whenX, row, Rendering.Text.Fit(Rendering.Text.Ago(item.CreatedUtc, state.Now), state.Width - whenX - 1, symbols.Ellipsis), new Style(Role.Muted, bg));
+        }
+
+        Rule(frame, state, detailTop);
+        if (view.Current is { } current)
+        {
+            frame.Put(2, detailTop + 1, "Link  ", new Style(Role.Muted));
+            frame.Put(8, detailTop + 1, Rendering.Text.Fit(current.Url, state.Width - 10, symbols.Ellipsis), new Style(current.Status == PublicationStatus.Published ? Role.Share : Role.Muted, Bold: true));
+            frame.Put(2, detailTop + 2, Rendering.Text.Fit($"by {current.CreatedBy} {symbols.Dot} {current.CreatedUtc.UtcDateTime:yyyy-MM-dd HH:mm} UTC {symbols.Dot} on {current.PublishAccount} {symbols.Dot} id {current.Id.Value}", state.Width - 4, symbols.Ellipsis), new Style(Role.Muted));
+        }
+
+        KeyBar(frame, state, [("n", "Publish"), ("Enter", "Link"), ("u", "Unpublish"), ("r", "Reload"), ("Esc", "Back")]);
+    }
+
     // ----- dialogs -----
 
     private static void DialogBox(Frame frame, TuiState state, Dialog dialog)
     {
         // A publication's link and commands are for copying: as wide as the window allows, so they don't break.
-        int width = dialog is PublishedDialog ? Math.Min(WideDialogWidth, state.Width - 4) : Math.Min(DialogWidth, state.Width - 4);
+        int width = dialog is PublishedDialog or PublicationLinkDialog ? Math.Min(WideDialogWidth, state.Width - 4) : Math.Min(DialogWidth, state.Width - 4);
         List<DialogLine> lines = dialog switch
         {
             PushDialog push => PushLines(state, push),
             PublishDialog publish => PublishLines(state, publish),
             PublishedDialog published => PublishedLines(published, width - 4),
+            PublicationLinkDialog link => PublicationLinkLines(link, state, width - 4),
             ConfirmDialog confirm => ConfirmLines(confirm),
             _ => HelpLines(state),
         };
@@ -755,28 +837,55 @@ public static class Screens
     private static List<DialogLine> PublishedLines(PublishedDialog published, int width)
     {
         PublishReport report = published.Report;
+        string why = report.VerificationDetail is { } detail ? $" ({detail})" : string.Empty;
+        string? problem = report.Verified ? null : $"It is up, but opening it anonymously failed{why}. MYSYNC_PUBLISH_BASE_URL may not be this account's public address.";
+        return LinkLines(
+            report.Verified ? $"Published {report.Title}" : $"Published {report.Title}, but not seen from outside",
+            string.Create(CultureInfo.InvariantCulture, $"revision {report.Revision} · {Update.TuiUpdate.Count(report.Files, "file")} ({Rendering.Text.Bytes(report.Bytes)})"),
+            report.Url,
+            report.FolderUrl,
+            problem,
+            "The link is also in the activity list. To take it down: P, then u.",
+            width);
+    }
+
+    private static List<DialogLine> PublicationLinkLines(PublicationLinkDialog dialog, TuiState state, int width)
+    {
+        Publication publication = dialog.Publication;
+        Uri url = new(publication.Url);
+        return LinkLines(
+            publication.Title,
+            string.Create(CultureInfo.InvariantCulture, $"revision {publication.Revision} · {Update.TuiUpdate.Count(publication.Files, "file")} ({Rendering.Text.Bytes(publication.Bytes)}) · published {Rendering.Text.Ago(publication.CreatedUtc, state.Now)} by {publication.CreatedBy}"),
+            url,
+            PublicationLayout.FolderOf(url),
+            null,
+            "To take it down: Esc, then u.",
+            width);
+    }
+
+    /// <summary>A publication's link and download commands, for copying: cut only where a line is full.</summary>
+    private static List<DialogLine> LinkLines(string title, string subtitle, Uri url, Uri folderUrl, string? problem, string footer, int width)
+    {
         List<DialogLine> lines =
         [
-            new(new DialogPart(report.Verified ? $"Published {report.Title}" : $"Published {report.Title}, but not seen from outside", Bold: true)),
-            new(new DialogPart(string.Create(CultureInfo.InvariantCulture, $"revision {report.Revision} · {Update.TuiUpdate.Count(report.Files, "file")} ({Rendering.Text.Bytes(report.Bytes)})"), Role.Muted)),
+            new(new DialogPart(title, Bold: true)),
+            new(new DialogPart(subtitle, Role.Muted)),
             DialogLine.Blank,
             new(new DialogPart("Link", Role.Muted)),
         ];
-        lines.AddRange(Chunks(report.Url.AbsoluteUri, width).Select(part => new DialogLine(new DialogPart(part, Role.Share, Bold: true))));
-        if (!report.Verified)
+        lines.AddRange(Chunks(url.AbsoluteUri, width).Select(part => new DialogLine(new DialogPart(part, Role.Share, Bold: true))));
+        if (problem is not null)
         {
             lines.Add(DialogLine.Blank);
-            lines.AddRange(Wrap($"It is up, but opening it anonymously failed{(report.VerificationDetail is { } detail ? $" ({detail})" : string.Empty)}. MYSYNC_PUBLISH_BASE_URL may not be this account's public address.", width)
-                .Select(text => new DialogLine(new DialogPart(text, Role.Conflict))));
+            lines.AddRange(Wrap(problem, width).Select(text => new DialogLine(new DialogPart(text, Role.Conflict))));
         }
 
         lines.Add(DialogLine.Blank);
         lines.Add(new DialogLine(new DialogPart("Download everything (macOS, Linux; Windows)", Role.Muted)));
-        lines.AddRange(Chunks(report.ShellCommand, width).Select(part => new DialogLine(new DialogPart(part))));
-        lines.AddRange(Chunks(report.PowerShellCommand, width).Select(part => new DialogLine(new DialogPart(part))));
+        lines.AddRange(Chunks(PublicationLayout.ShellCommand(folderUrl), width).Select(part => new DialogLine(new DialogPart(part))));
+        lines.AddRange(Chunks(PublicationLayout.PowerShellCommand(folderUrl), width).Select(part => new DialogLine(new DialogPart(part))));
         lines.Add(DialogLine.Blank);
-        lines.AddRange(Wrap($"The link is also in the activity list. Take it down with: mysync unpublish {report.PublishId.Value}", width)
-            .Select(text => new DialogLine(new DialogPart(text, Role.Muted))));
+        lines.AddRange(Wrap(footer, width).Select(text => new DialogLine(new DialogPart(text, Role.Muted))));
         lines.Add(DialogLine.Blank);
         lines.Add(Keys(("Esc", "Close")));
         return lines;
@@ -815,7 +924,7 @@ public static class Screens
             ("r", "rescan this folder"),
             ("s", "sync with the share"),
             ("p", "push the highlighted item to another share"),
-            ("P", "publish a public, read-only copy"),
+            ("P", "publications: n publish, Enter link, u unpublish"),
             ("c", "conflicts: m / t keep mine / theirs, d diff"),
             ("f F  1-6", "next / previous filter, or pick one"),
             ("/", "search by name"),

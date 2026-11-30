@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using MySync.Application.Abstractions.Progress;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
+using MySync.Domain.Publishing;
 using MySync.Tui.Rendering;
 using SharedKernel;
 
@@ -13,6 +14,7 @@ public enum Screen
     Main = 0,
     Conflicts = 1,
     Diff = 2,
+    Publications = 3,
 }
 
 /// <summary>The list filters, in the order <c>f</c> cycles through them and <c>1</c>–<c>6</c> pick them.</summary>
@@ -169,14 +171,30 @@ public sealed record PublishDialog(long Revision, int Files, int Unsynced, strin
 /// <summary>A publication is up: its link and download commands, to copy. Esc closes.</summary>
 public sealed record PublishedDialog(PublishReport Report) : Dialog;
 
+/// <summary>A listed publication's link and download commands (Enter on the publications screen).</summary>
+public sealed record PublicationLinkDialog(Publication Publication) : Dialog;
+
+/// <summary>The publications screen (<c>P</c>): the share's records, newest first.</summary>
+/// <param name="Loading">Reading them now (the last list, if any, stays shown).</param>
+/// <param name="Error">Why they couldn't be read.</param>
+public sealed record PublicationsView(bool Loading, ImmutableArray<Publication> Items, int Selected, string? Error)
+{
+    public static PublicationsView Load(PublicationsView? current) =>
+        current is null ? new PublicationsView(true, [], 0, null) : current with { Loading = true, Error = null };
+
+    public Publication? Current => Selected >= 0 && Selected < Items.Length ? Items[Selected] : null;
+}
+
 public enum ConfirmKind
 {
     MassDelete = 0,
     LargeUpload = 1,
     QuitDuringJob = 2,
+    Unpublish = 3,
 }
 
-public sealed record ConfirmDialog(ConfirmKind Kind, string Title, ImmutableArray<string> Lines, string YesLabel) : Dialog;
+/// <param name="Target">What the yes acts on: the publication ID for <see cref="ConfirmKind.Unpublish"/>.</param>
+public sealed record ConfirmDialog(ConfirmKind Kind, string Title, ImmutableArray<string> Lines, string YesLabel, string? Target = null) : Dialog;
 
 public sealed record HelpDialog : Dialog;
 
@@ -241,6 +259,9 @@ public sealed record TuiState(
     public int ConflictIndex { get; init; }
 
     public DiffState? Diff { get; init; }
+
+    /// <summary>The publications screen's list; <c>null</c> until it is first opened.</summary>
+    public PublicationsView? Publications { get; init; }
 
     public bool IsBusy => Running is not null;
 
