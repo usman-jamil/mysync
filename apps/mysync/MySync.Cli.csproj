@@ -20,6 +20,22 @@
     <AssemblyMetadata Include="MySyncReleaseRepository" Value="$(MySyncReleaseRepository)" />
   </ItemGroup>
 
+  <!--
+    The release binary is trimmed (tools/release/publish.sh). These assemblies are kept whole, because
+    code reaches them by reflection that the trimmer can't follow:
+    - MySync.Application: Scrutor registers every handler and decorator, and FluentValidation every
+      validator, by scanning it (MySync.Application/DependencyInjection.cs).
+    - AWSSDK.SSO, AWSSDK.SSOOIDC, AWSSDK.SecurityToken: nothing calls them; the AWS SDK loads them by
+      name for SSO, assumed-role and web-identity profiles (CLAUDE.md §13).
+    Anything else reflected over belongs here too; publish.sh fails on new trim warnings to say so.
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="MySync.Application" />
+    <TrimmerRootAssembly Include="AWSSDK.SSO" />
+    <TrimmerRootAssembly Include="AWSSDK.SSOOIDC" />
+    <TrimmerRootAssembly Include="AWSSDK.SecurityToken" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Update="project.json">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>

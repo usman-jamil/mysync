@@ -18,7 +18,17 @@ internal sealed record CliResult(int ExitCode, string StdOut, string StdErr)
 /// </summary>
 internal static class CliProcess
 {
-    private static readonly Lazy<string> CliPath = new(FindCli);
+    /// <summary>
+    /// A published binary to run instead of the build's <c>mysync.dll</c>: CI sets it to the trimmed
+    /// release build (<c>tools/release/publish.sh</c>), so the same tests check that nothing they need
+    /// was trimmed away.
+    /// </summary>
+    public const string BinaryVariable = "MYSYNC_TEST_CLI";
+
+    private static readonly Lazy<string[]> Command = new(FindCommand);
+
+    /// <summary>A published binary runs (see <see cref="BinaryVariable"/>), not <c>dotnet mysync.dll</c>.</summary>
+    public static bool IsPublishedBinary => Environment.GetEnvironmentVariable(BinaryVariable) is { Length: > 0 };
 
     public static async Task<CliResult> RunAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
         (await RunForBytesAsync(workingDirectory, environment, arguments)).Result;
@@ -36,7 +46,7 @@ internal static class CliProcess
         }
 
         static string Quote(string text) => "'" + text.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
-        string command = string.Join(' ', new[] { Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", CliPath.Value }.Concat(arguments).Select(Quote));
+        string command = string.Join(' ', Command.Value.Concat(arguments).Select(Quote));
         string shell = $"stty cols {columns} rows {rows}; exec {command}";
         string[] script = OperatingSystem.IsMacOS()
             ? ["-q", "/dev/null", "/bin/sh", "-c", shell]
@@ -96,7 +106,7 @@ internal static class CliProcess
     /// <summary>The same run, with stdout also kept as raw bytes (for <c>diff --print</c>).</summary>
     public static async Task<(CliResult Result, byte[] StdOut)> RunForBytesAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments)
     {
-        ProcessStartInfo start = new(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        ProcessStartInfo start = new(Command.Value[0])
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardInput = true,
@@ -106,7 +116,10 @@ internal static class CliProcess
             StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
         };
-        start.ArgumentList.Add(CliPath.Value);
+        foreach (string part in Command.Value.Skip(1))
+        {
+            start.ArgumentList.Add(part);
+        }
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -152,6 +165,18 @@ internal static class CliProcess
         using MemoryStream bytes = new();
         await stream.CopyToAsync(bytes, TestContext.Current.CancellationToken);
         return bytes.ToArray();
+    }
+
+    /// <summary>The program and its first arguments: the binary in <see cref="BinaryVariable"/>, else <c>dotnet mysync.dll</c>.</summary>
+    private static string[] FindCommand()
+    {
+        if (Environment.GetEnvironmentVariable(BinaryVariable) is { Length: > 0 } binary)
+        {
+            string full = Path.GetFullPath(binary);
+            return File.Exists(full) ? [full] : throw new FileNotFoundException($"{BinaryVariable} names a binary that doesn't exist: {full}", full);
+        }
+
+        return [Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", FindCli()];
     }
 
     // <repo>/tests/.../bin/<Configuration>/<framework>/ → <repo>/apps/mysync/bin/<Configuration>/<framework>/mysync.dll

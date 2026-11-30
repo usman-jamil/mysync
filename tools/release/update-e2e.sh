@@ -35,11 +35,9 @@ public_key="$(openssl ec -in "$work/test.key.pem" -pubout -outform DER 2>/dev/nu
 openssl ecparam -name prime256v1 -genkey -noout -out "$work/other.key.pem"
 
 publish() {
-  dotnet publish "$repo/apps/mysync/MySync.Cli.csproj" \
-    --configuration Release --runtime "$rid" --self-contained true --output "$work/publish-$1" \
-    -p:Version="$1" -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
-    -p:IncludeNativeLibrariesForSelfExtract=true -p:InvariantGlobalization=true -p:DebugType=embedded \
-    -p:MySyncReleasePublicKey="$public_key" -p:MySyncReleaseRepository=mysync-e2e/fork --nologo --verbosity quiet
+  # Built exactly as releases are (trimmed), so the update a user runs is the one tested.
+  "$repo/tools/release/publish.sh" "$rid" "$work/publish-$1" \
+    -p:Version="$1" -p:MySyncReleasePublicKey="$public_key" -p:MySyncReleaseRepository=mysync-e2e/fork --nologo --verbosity quiet
 }
 
 echo "== publish 9.9.8 and 9.9.9 for $rid"

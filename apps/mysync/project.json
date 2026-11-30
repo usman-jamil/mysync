@@ -38,7 +38,7 @@
       "cache": false,
       "options": {
         "rid": "linux-x64",
-        "command": "dotnet publish apps/mysync/MySync.Cli.csproj -c Release -r {args.rid} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:InvariantGlobalization=true -p:DebugType=embedded -o out/{args.rid}"
+        "command": "tools/release/publish.sh {args.rid} out/{args.rid}"
       },
       "dependsOn": [
         {

@@ -198,3 +198,14 @@ jobs:
           dotnet test --project tests/mysync/storage-azure-integration-tests/MySync.Storage.Azure.IntegrationTests.csproj --configuration Release --no-build
           dotnet test --project tests/mysync/storage-s3-integration-tests/MySync.Storage.S3.IntegrationTests.csproj --configuration Release --no-build
           dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release --no-build
+
+      # The CLI-process tests again, against the binary as it ships: trimmed, single-file, linux-x64
+      # (tools/release/publish.sh, the release's own flags). Anything trimming removed that a command
+      # still needs fails here, on real storage.
+      - name: CLI tests against the trimmed binary
+        run: |
+          set -euo pipefail
+          tools/release/publish.sh linux-x64 publish/trimmed-linux-x64 --nologo --verbosity quiet
+          MYSYNC_TEST_CLI="$PWD/publish/trimmed-linux-x64/mysync" \
+            dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release --no-build \
+            --filter-namespace MySync.EndToEndTests.Cli

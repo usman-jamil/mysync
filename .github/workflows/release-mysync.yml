@@ -29,7 +29,6 @@ env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 'true'
-  PROJECT: apps/mysync/MySync.Cli.csproj
 
 jobs:
   version:
@@ -144,6 +143,17 @@ jobs:
       - name: Test everything
         run: dotnet test --solution mysync.slnx --configuration Release --no-build
 
+      # The CLI-process tests again, against the binary as it ships: trimmed, single-file, linux-x64
+      # (tools/release/publish.sh, the release's own flags). Anything trimming removed that a command
+      # still needs fails here, on real storage.
+      - name: CLI tests against the trimmed binary
+        run: |
+          set -euo pipefail
+          tools/release/publish.sh linux-x64 publish/trimmed-linux-x64 --nologo --verbosity quiet
+          MYSYNC_TEST_CLI="$PWD/publish/trimmed-linux-x64/mysync" \
+            dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release --no-build \
+            --filter-namespace MySync.EndToEndTests.Cli
+
   # Who releases: this repository, and the public half of its MYSYNC_RELEASE_SIGNING_KEY. Every
   # binary is built to update from here and to trust only this key, so a fork that adds its own
   # secret releases its own mysync with no code change (CLAUDE.md §16). This job only checks the
@@ -219,8 +229,8 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      # Mirrored by the Nx `publish` target in apps/mysync/project.json — keep them in sync.
-      # Not trimmed: the configuration binder and Serilog resolve types by reflection.
+      # The flags are tools/release/publish.sh's (also the Nx `publish` target's and the tests'):
+      # self-contained, single file, trimmed, failing on any unexpected trim warning.
       - name: Publish
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -233,17 +243,8 @@ jobs:
           # Derived here, never empty: a binary built without it would silently trust the built-in key.
           RELEASE_PUBLIC_KEY="$(tools/release/public-key.sh)"
 
-          dotnet publish "$PROJECT" \
-            --configuration Release \
-            --runtime "$RID" \
-            --self-contained true \
-            --output "publish/$RID" \
+          tools/release/publish.sh "$RID" "publish/$RID" \
             -p:Version="$VERSION" \
-            -p:PublishSingleFile=true \
-            -p:EnableCompressionInSingleFile=true \
-            -p:IncludeNativeLibrariesForSelfExtract=true \
-            -p:InvariantGlobalization=true \
-            -p:DebugType=embedded \
             -p:MySyncReleaseRepository="$RELEASE_REPOSITORY" \
             -p:MySyncReleasePublicKey="$RELEASE_PUBLIC_KEY"
 

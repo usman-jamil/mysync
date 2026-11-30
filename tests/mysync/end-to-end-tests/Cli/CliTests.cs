@@ -547,6 +547,11 @@ public sealed class CliTests : IDisposable
     [Fact]
     public async Task Update_Should_RefuseToReplaceADevelopmentBuild_ExitFour()
     {
+        if (CliProcess.IsPublishedBinary)
+        {
+            Assert.Skip("about dotnet mysync.dll; a published binary can update itself (tools/release/update-e2e.sh)");
+        }
+
         _a.WriteFile("releases/mysync-99.0.0/SHA256SUMS.txt", "x");
 
         CliResult result = await CliProcess.RunAsync(_a.Path, new Dictionary<string, string?> { ["MYSYNC_UPDATE_SOURCE"] = _a.Combine("releases") }, "update");

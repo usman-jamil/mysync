@@ -94,7 +94,7 @@ Published Q3 reports: revision 18, 142 files (38.2 MB)
 ├── tools/
 │   ├── unicode/GenerateNfcData.cs  # file-based app: UCD → NFC tables + conformance data (§8)
 │   ├── ci/check-storage-secrets.sh # every real-storage job's first step: names each missing repository secret
-│   └── release/                    # release signing public key, update/install end-to-end test, test-only fixtures (§16)
+│   └── release/                    # publish.sh (the release flags, trimmed), signing public key, update/install end-to-end test, test-only fixtures (§16)
 │
 ├── apps/
 │   ├── mysync/                   # MySync.Cli.csproj — the executable + composition root   (Nx: "mysync")
@@ -1221,7 +1221,7 @@ The integration and end-to-end suites run against **real storage**, never an emu
 - S3: the conditional-write answers (412, and 409 retried) as the contract's concurrency cases see them; multipart uploads and copies; the publishing preflight against the real public bucket.
 - `gc` keeps objects referenced by kept history and within the grace period.
 
-**CI (`ci.yml`):** a `site` job (Node from `.nvmrc`, `npm ci`, then `nx run-many -t lint,typecheck,test,build -p mysync-site`) runs first and uploads the build; every .NET job downloads it into `dist/apps/mysync-site` before building. Then build + unit + architecture tests (the S3 unit tests included) on `ubuntu-latest`, `windows-latest` and `macos-latest`, and the real-storage suites on `ubuntu-latest`.
+**CI (`ci.yml`):** a `site` job (Node from `.nvmrc`, `npm ci`, then `nx run-many -t lint,typecheck,test,build -p mysync-site`) runs first and uploads the build; every .NET job downloads it into `dist/apps/mysync-site` before building. Then build + unit + architecture tests (the S3 unit tests included) on `ubuntu-latest`, `windows-latest` and `macos-latest`, and the real-storage suites on `ubuntu-latest`, then the CLI-process tests again against the trimmed `linux-x64` binary (§16).
 
 ---
 
@@ -1250,10 +1250,9 @@ dotnet test                                                                     
 dotnet test --project tests/mysync/domain-unit-tests/MySync.Domain.UnitTests.csproj
 dotnet run --project apps/mysync -- status
 
-# Local single-file publish — mirror of the release flags (§16)
-dotnet publish apps/mysync/MySync.Cli.csproj -c Release -r linux-x64 --self-contained \
-  -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true -p:InvariantGlobalization=true -p:DebugType=embedded -o out/linux-x64
+# Local single-file publish, exactly as releases are (§16): trimmed, failing on unexpected trim warnings
+tools/release/publish.sh linux-x64 out/linux-x64          # TRIM_DETAIL=1 lists every trim warning
+MYSYNC_TEST_CLI=out/linux-x64/mysync dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --filter-namespace MySync.EndToEndTests.Cli   # the CLI tests against it
 ```
 
 Manual testing against your own test storage: set `AZURE_STORAGE_CONNECTION_STRING` (Azure) or `MYSYNC_PROVIDER=s3`, `MYSYNC_S3_BUCKET`, `MYSYNC_S3_REGION` and AWS credentials (S3), as `docs/azure.md` and `docs/aws.md` describe.
@@ -1282,8 +1281,8 @@ The project version lives in one place, `<Version>` in `Directory.Build.props` (
 The tag is the version. `mysync-` and an optional `v` are stripped; the rest must be `MAJOR.MINOR.PATCH` with an optional `-suffix`, and it's passed to `dotnet publish` as `-p:Version=` (so `mysync --version` matches the tag). A suffix marks the GitHub release as a prerelease. Run the workflow from the Actions tab with a version input to rehearse: it builds and uploads the archives as workflow artifacts but publishes nothing.
 
 - **Seven targets, all cross-published from one Linux runner:** `linux-x64`, `linux-arm64`, `linux-musl-x64`, `osx-x64`, `osx-arm64`, `win-x64`, `win-arm64`. A self-contained, non-AOT publish doesn't need a matching host, and a Unix host keeps the executable bit inside the archives. Don't move the Unix targets onto a Windows runner.
-- **Publish flags are release-packaging concerns and live in the workflow** (and the mirrored Nx `publish` target), not the csproj: `--self-contained` (no .NET runtime needed on the target machine), `PublishSingleFile` + `EnableCompressionInSingleFile` + `IncludeNativeLibrariesForSelfExtract` (one executable), `InvariantGlobalization=true` (drops the libicu dependency; without it the binary dies with an ICU error on a minimal server image. NFC doesn't depend on ICU because we implement it ourselves, §8), `DebugType=embedded` (stack traces keep line numbers, no separate `.pdb`).
-- **Not trimmed**, deliberately: the configuration binder and Serilog resolve types by reflection, and the Azure SDK emits trim warnings. Trimming breaks these silently.
+- **Publish flags are release-packaging concerns and live in `tools/release/publish.sh`**, the one place: the release workflow, the Nx `publish` target, CI's trimmed-binary tests and `update-e2e.sh` all call it (POSIX `sh`; on Windows, Git Bash or WSL). Not in the csproj: `--self-contained` (no .NET runtime needed on the target machine), `PublishSingleFile` + `EnableCompressionInSingleFile` + `IncludeNativeLibrariesForSelfExtract` (one executable), `InvariantGlobalization=true` (drops the libicu dependency; without it the binary dies with an ICU error on a minimal server image. NFC doesn't depend on ICU because we implement it ourselves, §8), `DebugType=embedded` (stack traces keep line numbers, no separate `.pdb`).
+- **Trimmed** (`PublishTrimmed`, full trim mode; checked 2026-11-30): `osx-arm64` 41.9 MB → 16.8 MB, archives about 10 MB. The Azure SDK, the AWS SDK (4.x), Serilog (configured in code), Spectre.Console, ConsoleAppFramework (source-generated) and our source-generated JSON raise no trim warnings, and options bind through `Configure<IConfiguration>` delegates, not the reflection binder. What can't be followed is kept whole with `TrimmerRootAssembly` in `MySync.Cli.csproj`: **`MySync.Application`**, because Scrutor registers every handler and decorator, and FluentValidation every validator, by scanning it (trimmed without it, every command fails to construct its handler); **`AWSSDK.SSO`, `AWSSDK.SSOOIDC`, `AWSSDK.SecurityToken`**, which the SDK loads by name. Their only warnings, Scrutor's and FluentValidation's (IL2104, their scanning), are allowed in `publish.sh` by assembly name; **any other trim warning fails the publish**. A new reflection-based registration, or a package that warns, means rooting what it reaches and allowing it there with the reason. A trimmed build that breaks fails at run time, not at build: the **CLI-process tests run again against the trimmed `linux-x64` binary** (`MYSYNC_TEST_CLI`, `CliProcess`) on real storage in `ci.yml` and the release test job, and `update-e2e.sh` updates between two trimmed builds.
 - Archives are `mysync-<version>-<rid>.tar.gz` (Unix) / `.zip` (Windows), plus a collected `SHA256SUMS.txt`.
 - **The site is built once:** the `site` job runs `npm ci` and the site's lint/typecheck/test/build and uploads `dist/apps/mysync-site`; the test job and all seven builds download that same build, so every binary embeds identical assets.
 - **Tests before release:** the release workflow's *Test* job runs every suite, the storage and end-to-end ones against the real test storage, with the same secrets as `ci.yml` (`docs/ci-storage.md`); a missing secret fails the release.
