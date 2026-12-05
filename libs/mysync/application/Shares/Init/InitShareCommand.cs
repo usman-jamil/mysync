@@ -14,15 +14,18 @@ using SharedKernel;
 namespace MySync.Application.Shares.Init;
 
 /// <summary>
-/// <c>mysync init [--name &lt;name&gt;] [--compress] [--force]</c> (CLAUDE.md §9): make this folder a
+/// <c>mysync init [--name &lt;name&gt;] [--no-compress] [--force]</c> (CLAUDE.md §9): make this folder a
 /// new, <b>empty</b> share, like <c>git init</c>. The name is claimed first, revision 1 is committed
 /// with no entries, and <c>.mysynctool</c> gets an empty base. Nothing is scanned or uploaded: the
 /// folder's files then show as new here, and the first <c>mysync sync</c> uploads them.
 /// </summary>
 /// <param name="Name">The share's name; <c>null</c> for one made from this folder's name (<see cref="ShareName.SuggestFrom"/>).</param>
-/// <param name="Compress">Start the share with compression on (revision 1 in the compressed format).</param>
+/// <param name="Compression">
+/// The setting the share starts with; <c>null</c> for <see cref="CompressionSettings.DefaultForNewShares"/>
+/// (on: revision 1 in the compressed format). <see cref="CompressionSetting.None"/> is <c>--no-compress</c>.
+/// </param>
 /// <param name="Force">Allow the home directory or a drive root.</param>
-public sealed record InitShareCommand(ShareName? Name = null, bool Compress = false, bool Force = false) : ICommand<InitShareResponse>;
+public sealed record InitShareCommand(ShareName? Name = null, CompressionSetting? Compression = null, bool Force = false) : ICommand<InitShareResponse>;
 
 /// <param name="Revision">Always 1: the empty first revision.</param>
 public sealed record InitShareResponse(ShareId ShareId, ShareName Name, CompressionSetting Compression, long Revision);
@@ -92,7 +95,7 @@ internal sealed class InitShareCommandHandler(
             return Result.Failure<InitShareResponse>(claimed.Error);
         }
 
-        CompressionSetting compression = command.Compress ? CompressionSetting.Gzip : CompressionSetting.None;
+        CompressionSetting compression = command.Compression ?? CompressionSettings.DefaultForNewShares;
         Result<Manifest> manifest = Manifest.CreateNew(shareId, [], now, machine.Name, compression);
         if (manifest.IsFailure)
         {

@@ -36,7 +36,9 @@ public class InitShareTests
         head.Revision.ShouldBe(Revision.Initial);
         head.Entries.ShouldBeEmpty();
         head.UpdatedBy.ShouldBe("usman@DEV-LAPTOP");
-        head.FormatVersion.ShouldBe(Manifest.CurrentFormatVersion);
+        head.FormatVersion.ShouldBe(Manifest.CompressionFormatVersion); // compression is on for new shares by default
+        head.Compression.ShouldBe(CompressionSettings.DefaultForNewShares);
+        created.Compression.ShouldBe(CompressionSetting.Gzip);
         world.Store.ObjectUploads.ShouldBe(0);
         world.Store.IsReady.ShouldBeTrue();
 
@@ -126,17 +128,20 @@ public class InitShareTests
     }
 
     [Fact]
-    public async Task Compress_Should_StartTheShareCompressed()
+    public async Task NoCompress_Should_StartTheShareUncompressed_InFormatOne()
     {
         SyncWorld world = new();
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
+        laptop.Folder.WriteFile("notes.log", string.Concat(Enumerable.Repeat("compressible line\n", 200)));
 
-        InitShareResponse created = (await laptop.InitializeAsync("app-config", compress: true)).ShouldSucceed();
+        InitShareResponse created = (await laptop.InitializeAsync("app-config", CompressionSetting.None)).ShouldSucceed();
+        (await laptop.SyncAsync()).ShouldSucceed();
 
-        created.Compression.ShouldBe(CompressionSetting.Gzip);
+        created.Compression.ShouldBe(CompressionSetting.None);
         Manifest head = await world.HeadAsync(created.ShareId);
-        head.FormatVersion.ShouldBe(Manifest.CompressionFormatVersion);
-        head.Compression.ShouldBe(CompressionSetting.Gzip);
+        head.FormatVersion.ShouldBe(Manifest.CurrentFormatVersion);
+        head.Compression.ShouldBe(CompressionSetting.None);
+        world.Store.ContentEncodingOf(created.ShareId, ManifestBuilder.HashOf(laptop.Folder.ReadText("notes.log"))).ShouldBeNull();
     }
 
     [Fact]

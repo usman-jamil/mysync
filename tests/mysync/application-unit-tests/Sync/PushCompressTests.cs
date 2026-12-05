@@ -12,13 +12,15 @@ using Xunit;
 namespace MySync.Application.UnitTests.Sync;
 
 /// <summary>
-/// <c>mysync push --create --compress</c> (CLAUDE.md §10b): a share the push creates starts with
-/// compression on; for a share that exists, <c>--compress</c> changes nothing and says so.
+/// Compression and <c>mysync push</c> (CLAUDE.md §6, §10b): a share <c>--create</c> makes starts with
+/// compression on (the default for new shares) unless <c>--no-compress</c>; for a share that exists the
+/// asked-for setting changes nothing, and asking for the other one than the share's says so.
 /// </summary>
 public class PushCompressTests
 {
     private const string Target = "web01/20261116-090000Z";
-    private const string Warning = "Compression is a setting of the share. Turn it on with: mysync compression on --share logs";
+    private const string TurnOn = "Compression is a setting of the share. Turn it on with: mysync compression on --share logs";
+    private const string TurnOff = "Compression is a setting of the share. Turn it off with: mysync compression off --share logs";
 
     // Compressible and over the policy's 512-byte floor, so a compressed share stores it gzip.
     private static readonly string Log = string.Concat(Enumerable.Repeat("GET /index.html 200 0.003s\n", 100));
@@ -33,23 +35,23 @@ public class PushCompressTests
         return server;
     }
 
-    private static async Task<ShareId> CreateShareAsync(SyncWorld world, bool compress)
+    private static async Task<ShareId> CreateShareAsync(SyncWorld world, CompressionSetting compression)
     {
         Machine laptop = world.Machine("usman@DEV-LAPTOP");
         laptop.Folder.WriteFile("docs/readme.md", "hello");
-        return (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("logs").Value, Compress: compress))).ShouldSucceed().ShareId;
+        return (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("logs").Value, compression))).ShouldSucceed().ShareId;
     }
 
     private static string? EncodingOf(SyncWorld world, ShareId shareId, Manifest head, string path) =>
         world.Store.ContentEncodingOf(shareId, ((FileEntry)head.Entries[SharePath.Create(path).Value]).Sha256);
 
     [Fact]
-    public async Task CreateWithCompress_Should_StartTheShareCompressed_AndCompressThisPushsUploads_RecordIncluded()
+    public async Task Create_Should_StartTheShareCompressed_ByDefault_AndCompressThisPushsUploads_RecordIncluded()
     {
         SyncWorld world = new();
         Machine server = Server(world);
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, Compress: true))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true))).ShouldSucceed();
 
         report.Created.ShouldBeTrue();
         report.Compression.ShouldBe(CompressionSetting.Gzip);
@@ -71,33 +73,35 @@ public class PushCompressTests
     }
 
     [Fact]
-    public async Task CreateWithoutCompress_Should_StayUncompressed()
+    public async Task CreateWithNoCompress_Should_StayUncompressed_InFormatOne()
     {
         SyncWorld world = new();
         Machine server = Server(world);
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, Compression: CompressionSetting.None))).ShouldSucceed();
 
         report.Compression.ShouldBe(CompressionSetting.None);
+        report.Warnings.ShouldBeEmpty();
         Manifest head = await world.HeadAsync(report.ShareId!);
         head.FormatVersion.ShouldBe(Manifest.CurrentFormatVersion);
+        head.Compression.ShouldBe(CompressionSetting.None);
         EncodingOf(world, report.ShareId!, head, $"{Target}/access.log").ShouldBeNull();
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task CompressForAnExistingShareWithCompressionOff_Should_Warn_AndStoreRaw(bool create)
+    public async Task CompressForAnExistingShareWithCompressionOff_Should_WarnToTurnItOn_AndStoreRaw(bool create)
     {
         SyncWorld world = new();
-        ShareId shareId = await CreateShareAsync(world, compress: false);
+        ShareId shareId = await CreateShareAsync(world, CompressionSetting.None);
         Machine server = Server(world);
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: create, Compress: true))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: create, Compression: CompressionSetting.Gzip))).ShouldSucceed();
 
         report.Created.ShouldBeFalse();
         report.Compression.ShouldBe(CompressionSetting.None);
-        report.Warnings.ShouldBe([Warning]);
+        report.Warnings.ShouldBe([TurnOn]);
         Manifest head = await world.HeadAsync(shareId);
         head.Compression.ShouldBe(CompressionSetting.None);
         head.FormatVersion.ShouldBe(Manifest.CurrentFormatVersion);
@@ -108,23 +112,49 @@ public class PushCompressTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task APushIntoAShareWithCompressionOn_Should_StoreGzip_WithNoWarning(bool compress)
+    public async Task NoCompressForAnExistingShareWithCompressionOn_Should_WarnToTurnItOff_AndStoreGzip(bool create)
     {
         SyncWorld world = new();
-        ShareId shareId = await CreateShareAsync(world, compress: true);
+        ShareId shareId = await CreateShareAsync(world, CompressionSetting.Gzip);
         Machine server = Server(world);
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: compress, Compress: compress))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: create, Compression: CompressionSetting.None))).ShouldSucceed();
 
+        report.Created.ShouldBeFalse();
         report.Compression.ShouldBe(CompressionSetting.Gzip);
+        report.Warnings.ShouldBe([TurnOff]);
+        Manifest head = await world.HeadAsync(shareId);
+        head.Compression.ShouldBe(CompressionSetting.Gzip);
+        EncodingOf(world, shareId, head, $"{Target}/access.log").ShouldBe("gzip");
+    }
+
+    [Theory]
+    [InlineData(CompressionSetting.Gzip, CompressionSetting.Gzip, "gzip")]
+    [InlineData(CompressionSetting.Gzip, null, "gzip")]
+    [InlineData(CompressionSetting.None, CompressionSetting.None, null)]
+    [InlineData(CompressionSetting.None, null, null)] // no option: an existing share's setting, silently
+    public async Task APushIntoAnExistingShare_Should_FollowItsSetting_WithNoWarning_WhenNothingElseWasAskedFor(
+        CompressionSetting share, CompressionSetting? asked, string? encoding)
+    {
+        SyncWorld world = new();
+        ShareId shareId = await CreateShareAsync(world, share);
+        Machine server = Server(world);
+
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, Compression: asked))).ShouldSucceed();
+
+        report.Created.ShouldBeFalse();
+        report.Compression.ShouldBe(share);
         report.Warnings.ShouldBeEmpty();
         Manifest head = await world.HeadAsync(shareId);
-        EncodingOf(world, shareId, head, $"{Target}/access.log").ShouldBe("gzip");
-        EncodingOf(world, shareId, head, $"{Target}/{PushRecord.FileName}").ShouldBe("gzip");
+        EncodingOf(world, shareId, head, $"{Target}/access.log").ShouldBe(encoding);
     }
 
-    [Fact]
-    public async Task LosingTheCreateRace_Should_PushWithTheWinnersSetting_AndWarnWhenItIsOff()
+    [Theory]
+    [InlineData(CompressionSetting.None, null, null)] // the winner opted out: the loser follows it, no warning
+    [InlineData(CompressionSetting.None, CompressionSetting.Gzip, TurnOn)]
+    [InlineData(null, CompressionSetting.None, TurnOff)] // the winner took the default
+    [InlineData(null, null, null)]
+    public async Task LosingTheCreateRace_Should_PushWithTheWinnersSetting(CompressionSetting? winner, CompressionSetting? loser, string? warning)
     {
         SyncWorld world = new();
         Machine server = Server(world);
@@ -132,52 +162,34 @@ public class PushCompressTests
         world.Aliases.BeforeCreate = async _ =>
         {
             world.Aliases.BeforeCreate = null;
-            (await other.PushAsync(new PushCommand(Logs, [], Create: true))).ShouldSucceed();
+            (await other.PushAsync(new PushCommand(Logs, [], Create: true, Compression: winner))).ShouldSucceed();
         };
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, Compress: true))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, Compression: loser))).ShouldSucceed();
 
+        CompressionSetting winners = winner ?? CompressionSetting.Gzip;
         report.Created.ShouldBeFalse();
-        report.Compression.ShouldBe(CompressionSetting.None);
-        report.Warnings.ShouldBe([Warning]);
+        report.Compression.ShouldBe(winners);
+        report.Warnings.ShouldBe(warning is null ? [] : [warning]);
         Manifest head = await world.HeadAsync(report.ShareId!);
         head.Revision.Value.ShouldBe(3);
-        head.Compression.ShouldBe(CompressionSetting.None);
-        EncodingOf(world, report.ShareId!, head, $"{Target}/access.log").ShouldBeNull();
+        head.Compression.ShouldBe(winners);
+        EncodingOf(world, report.ShareId!, head, $"{Target}/access.log").ShouldBe(winners == CompressionSetting.Gzip ? "gzip" : null);
     }
 
-    [Fact]
-    public async Task LosingTheCreateRaceToACompressedShare_Should_NotWarn()
-    {
-        SyncWorld world = new();
-        Machine server = Server(world);
-        Machine other = Server(world, "svc@web02");
-        world.Aliases.BeforeCreate = async _ =>
-        {
-            world.Aliases.BeforeCreate = null;
-            (await other.PushAsync(new PushCommand(Logs, [], Create: true, Compress: true))).ShouldSucceed();
-        };
-
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, Compress: true))).ShouldSucceed();
-
-        report.Created.ShouldBeFalse();
-        report.Compression.ShouldBe(CompressionSetting.Gzip);
-        report.Warnings.ShouldBeEmpty();
-        Manifest head = await world.HeadAsync(report.ShareId!);
-        EncodingOf(world, report.ShareId!, head, $"{Target}/access.log").ShouldBe("gzip");
-    }
-
-    [Fact]
-    public async Task DryRunOfCreateWithCompress_Should_ReportGzip_AndCreateNothing()
+    [Theory]
+    [InlineData(null, CompressionSetting.Gzip)]
+    [InlineData(CompressionSetting.None, CompressionSetting.None)]
+    public async Task DryRunOfCreate_Should_ReportTheNewSharesSetting_AndCreateNothing(CompressionSetting? asked, CompressionSetting reported)
     {
         SyncWorld world = new();
         Machine server = Server(world);
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, DryRun: true, Compress: true))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, DryRun: true, Compression: asked))).ShouldSucceed();
 
         report.DryRun.ShouldBeTrue();
         report.Created.ShouldBeTrue();
-        report.Compression.ShouldBe(CompressionSetting.Gzip);
+        report.Compression.ShouldBe(reported);
         report.Warnings.ShouldBeEmpty();
         (await world.Aliases.GetAsync(ShareName.Create("logs").Value, SyncWorld.Ct)).Value.ShouldBeNull();
         world.Store.ObjectUploads.ShouldBe(0);
@@ -187,15 +199,15 @@ public class PushCompressTests
     public async Task DryRunIntoAnExistingUncompressedShare_Should_Warn()
     {
         SyncWorld world = new();
-        await CreateShareAsync(world, compress: false);
+        await CreateShareAsync(world, CompressionSetting.None);
         Machine server = Server(world);
         int uploads = world.Store.ObjectUploads;
 
-        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, DryRun: true, Compress: true))).ShouldSucceed();
+        PushReport report = (await server.PushAsync(new PushCommand(Logs, [], Create: true, DryRun: true, Compression: CompressionSetting.Gzip))).ShouldSucceed();
 
         report.Created.ShouldBeFalse();
         report.Compression.ShouldBe(CompressionSetting.None);
-        report.Warnings.ShouldBe([Warning]);
+        report.Warnings.ShouldBe([TurnOn]);
         world.Store.ObjectUploads.ShouldBe(uploads);
     }
 }

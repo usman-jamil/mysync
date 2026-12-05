@@ -12,6 +12,13 @@ public enum CompressionSetting
 
 public static class CompressionSettings
 {
+    /// <summary>
+    /// What every new share starts with (CLAUDE.md §6): compression on. The one place the default
+    /// lives; <c>init</c> and <c>push --create</c> use it unless the caller opts out (<c>--no-compress</c>).
+    /// Which files are actually compressed is still <see cref="Content.CompressionPolicy"/>'s decision.
+    /// </summary>
+    public const CompressionSetting DefaultForNewShares = CompressionSetting.Gzip;
+
     /// <summary>The manifest and <c>--json</c> text form: <c>none</c> or <c>gzip</c>.</summary>
     public static string ToCode(this CompressionSetting setting) => setting == CompressionSetting.Gzip ? "gzip" : "none";
 

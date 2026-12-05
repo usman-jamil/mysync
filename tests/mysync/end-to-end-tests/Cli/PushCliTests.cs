@@ -20,10 +20,10 @@ public sealed class PushCliTests : IDisposable
 
     public PushCliTests(StorageFixture storage) => _azure = storage.AzureStorage;
 
-    private async Task CreateShareAsync()
+    private async Task CreateShareAsync(params string[] initOptions)
     {
         _laptop.WriteFile("notes.md", "# notes");
-        CliResult created = await RunAsync(_laptop, "init", "--name", _name);
+        CliResult created = await RunAsync(_laptop, ["init", "--name", _name, .. initOptions]);
         created.ExitCode.ShouldBe(0, created.ToString());
         CliResult uploaded = await RunAsync(_laptop, "sync");
         uploaded.ExitCode.ShouldBe(0, uploaded.ToString()); // revision 2 (1 is init's empty one)
@@ -331,13 +331,15 @@ public sealed class PushCliTests : IDisposable
         result.StdOut.ShouldContain("Pushed 1 file");
     }
 
+    private const string NoLongerNeeded = "--compress is no longer needed: new shares are compressed by default.";
+
     [Fact]
-    public async Task CreateWithCompress_Should_MakeACompressedShare_ThatAClonesByteForByte()
+    public async Task Create_Should_MakeACompressedShare_ByDefault_ThatAClonesByteForByte()
     {
         string log = string.Concat(Enumerable.Repeat("GET /index.html 200 0.003s\n", 200));
         _server.WriteFile("access.log", log);
 
-        CliResult pushed = await RunAsync(_server, "push", _name, "--create", "--compress", "--host", "web01", "--json");
+        CliResult pushed = await RunAsync(_server, "push", _name, "--create", "--host", "web01", "--json");
         CliResult setting = await RunAsync(_server, "compression", "--share", _name, "--json");
 
         pushed.ExitCode.ShouldBe(0, pushed.ToString());
@@ -363,12 +365,52 @@ public sealed class PushCliTests : IDisposable
         (await File.ReadAllTextAsync(Path.Combine(folder, "access.log"), TestContext.Current.CancellationToken)).ShouldBe(log);
     }
 
+    [Fact]
+    public async Task CreateWithTheDeprecatedCompress_Should_StillMakeACompressedShare_WithOneWarning_AndTheSameExitCode()
+    {
+        _server.WriteFile("access.log", string.Concat(Enumerable.Repeat("GET /index.html 200 0.003s\n", 200)));
+
+        CliResult plain = await RunAsync(_server, "push", _name, "--create", "--compress");
+        CliResult json = await RunAsync(_server, "push", _name + "-j", "--create", "--compress", "--json");
+
+        plain.ExitCode.ShouldBe(0, plain.ToString());
+        plain.StdErr.Split(NoLongerNeeded).Length.ShouldBe(2, plain.ToString()); // exactly once
+        plain.StdOut.ShouldContain("Pushed 1 file");
+        json.ExitCode.ShouldBe(0, json.ToString());
+        using var document = JsonDocument.Parse(json.StdOut);
+        document.RootElement.GetProperty("compression").GetString().ShouldBe("gzip");
+        document.RootElement.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()).ShouldBe([NoLongerNeeded]);
+        json.StdErr.ShouldNotContain(NoLongerNeeded); // --json: in warnings, not also on stderr
+    }
+
+    [Fact]
+    public async Task CreateWithNoCompress_Should_MakeAnUncompressedShare_InFormatOne()
+    {
+        _server.WriteFile("access.log", string.Concat(Enumerable.Repeat("GET /index.html 200 0.003s\n", 200)));
+
+        CliResult pushed = await RunAsync(_server, "push", _name, "--create", "--no-compress", "--json");
+        CliResult setting = await RunAsync(_server, "compression", "--share", _name, "--json");
+
+        pushed.ExitCode.ShouldBe(0, pushed.ToString());
+        using (var json = JsonDocument.Parse(pushed.StdOut))
+        {
+            json.RootElement.GetProperty("compression").GetString().ShouldBe("none");
+            json.RootElement.GetProperty("warnings").GetArrayLength().ShouldBe(0);
+        }
+
+        using (var json = JsonDocument.Parse(setting.StdOut))
+        {
+            json.RootElement.GetProperty("compression").GetString().ShouldBe("none");
+            json.RootElement.GetProperty("formatVersion").GetInt32().ShouldBe(1);
+        }
+    }
+
     [Theory]
     [InlineData("--create", "--compress")]
     [InlineData("--compress")]
-    public async Task CompressForAnExistingShare_Should_Warn_AndPushWithItsSetting(params string[] options)
+    public async Task CompressForAnExistingShareWithCompressionOff_Should_WarnToTurnItOn_Only(params string[] options)
     {
-        await CreateShareAsync();
+        await CreateShareAsync("--no-compress");
         _server.WriteFile("a.log", "a");
 
         CliResult plain = await RunAsync(_server, ["push", _name, .. options]);
@@ -376,10 +418,28 @@ public sealed class PushCliTests : IDisposable
 
         plain.ExitCode.ShouldBe(0, plain.ToString());
         plain.StdErr.ShouldContain($"Compression is a setting of the share. Turn it on with: mysync compression on --share {_name}");
+        plain.StdErr.ShouldNotContain(NoLongerNeeded);
         plain.StdOut.ShouldContain("Pushed 1 file");
         using var document = JsonDocument.Parse(json.StdOut);
         document.RootElement.GetProperty("compression").GetString().ShouldBe("none");
-        document.RootElement.GetProperty("warnings").EnumerateArray().ShouldHaveSingleItem().GetString()!.ShouldStartWith("Compression is a setting of the share.");
+        document.RootElement.GetProperty("warnings").EnumerateArray().ShouldHaveSingleItem().GetString()!.ShouldStartWith("Compression is a setting of the share. Turn it on");
+    }
+
+    [Theory]
+    [InlineData("--create", "--no-compress")]
+    [InlineData("--no-compress")]
+    public async Task NoCompressForAnExistingShareWithCompressionOn_Should_WarnToTurnItOff(params string[] options)
+    {
+        await CreateShareAsync();
+        _server.WriteFile("a.log", "a");
+
+        CliResult json = await RunAsync(_server, ["push", _name, .. options, "--json"]);
+
+        json.ExitCode.ShouldBe(0, json.ToString());
+        using var document = JsonDocument.Parse(json.StdOut);
+        document.RootElement.GetProperty("compression").GetString().ShouldBe("gzip");
+        document.RootElement.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()).ShouldBe(
+            [$"Compression is a setting of the share. Turn it off with: mysync compression off --share {_name}"]);
     }
 
     public void Dispose()

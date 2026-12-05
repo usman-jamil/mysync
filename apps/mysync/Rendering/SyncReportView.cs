@@ -40,6 +40,11 @@ internal static class SyncReportView
         string compressed = created.Compression == CompressionSetting.Gzip ? " (compression on)" : string.Empty;
         AnsiConsole.MarkupLine(
             $"[green]Created share {ConsoleOutput.Value(created.Name.Value)}[/] ({ConsoleOutput.Value(created.ShareId.ToString())}){compressed}. Nothing is uploaded yet.");
+        if (created.Compression == CompressionSetting.None)
+        {
+            AnsiConsole.MarkupLine("Files are stored as they are (compression is off).");
+        }
+
         AnsiConsole.MarkupLine(folder.FileCount == 0
             ? $"Upload with:    [bold]mysync sync[/] (the folder is empty now)"
             : $"Upload with:    [bold]mysync sync[/] ({folder.FileCount} {Files(folder.FileCount)}, {ConsoleOutput.Bytes(folder.TotalBytes)})");

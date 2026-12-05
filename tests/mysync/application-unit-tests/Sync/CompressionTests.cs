@@ -31,7 +31,7 @@ public sealed class CompressionTests
         SyncWorld world = new();
         Machine a = world.Machine("usman@DEV-LAPTOP");
         a.Folder.WriteFile("logs/app.log", Log).WriteFile("tiny.txt", "small").WriteFile("data.zip", "zip " + Log);
-        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand())).ShouldSucceed();
 
         created.Compression.ShouldBe(CompressionSetting.Gzip);
         created.Uploaded.Compressed.ShouldBeTrue();
@@ -61,7 +61,7 @@ public sealed class CompressionTests
         System.Security.Cryptography.RandomNumberGenerator.Fill(noise);
         a.Folder.WriteFile("server.log", Log).WriteFile("photo.jpg", "jpg " + Log).WriteFile("noise.bin", noise).WriteFile("note.txt", "short");
 
-        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand())).ShouldSucceed();
 
         EncodingOf(world, created.ShareId, Log).ShouldBe("gzip");
         EncodingOf(world, created.ShareId, "jpg " + Log).ShouldBeNull();
@@ -76,7 +76,7 @@ public sealed class CompressionTests
         Machine a = world.Machine("a");
         a.Folder.WriteFile("backup.zip", Log);
 
-        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand())).ShouldSucceed();
 
         EncodingOf(world, created.ShareId, Log).ShouldBeNull();
         created.Uploaded.Compressed.ShouldBeFalse();
@@ -331,7 +331,7 @@ public sealed class CompressionTests
         SyncWorld world = new();
         Machine a = world.Machine("a");
         a.Folder.WriteFile("server.log", Log).WriteFile("note.txt", "short");
-        (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
+        (await a.CreateAsync(new InitShareCommand())).ShouldSucceed();
 
         MySync.Application.Publishing.Publish.PublishReport report = (await a.PublishAsync()).ShouldSucceed();
 
@@ -355,7 +355,7 @@ public sealed class CompressionTests
         world.Store.CanMakeReadUrls = false;
         Machine a = world.Machine("a");
         a.Folder.WriteFile("server.log", Log);
-        (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
+        (await a.CreateAsync(new InitShareCommand())).ShouldSucceed();
 
         MySync.Application.Publishing.Publish.PublishReport report = (await a.PublishAsync()).ShouldSucceed();
 
@@ -367,7 +367,15 @@ public sealed class CompressionTests
     private static string? EncodingOf(SyncWorld world, ShareId shareId, string content) =>
         world.Store.ContentEncodingOf(shareId, ManifestBuilder.HashOf(content));
 
-    private static async Task<(SyncWorld World, Machine A, Machine B, ShareId ShareId)> CompressedTwoMachines(params (string Path, string Content)[] files)
+    /// <summary>A share created the default way: compression on.</summary>
+    private static Task<(SyncWorld World, Machine A, Machine B, ShareId ShareId)> CompressedTwoMachines(params (string Path, string Content)[] files) =>
+        TwoMachines(null, files);
+
+    /// <summary>A share made with <c>--no-compress</c> (or before compression was the default): format 1, raw objects.</summary>
+    private static Task<(SyncWorld World, Machine A, Machine B, ShareId ShareId)> RawTwoMachines(params (string Path, string Content)[] files) =>
+        TwoMachines(CompressionSetting.None, files);
+
+    private static async Task<(SyncWorld World, Machine A, Machine B, ShareId ShareId)> TwoMachines(CompressionSetting? compression, (string Path, string Content)[] files)
     {
         SyncWorld world = new();
         Machine a = world.Machine("usman@DEV-LAPTOP");
@@ -376,14 +384,11 @@ public sealed class CompressionTests
             a.Folder.WriteFile(path, content);
         }
 
-        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compress: true))).ShouldSucceed();
+        CreatedShare created = (await a.CreateAsync(new InitShareCommand(Compression: compression))).ShouldSucceed();
         Machine b = world.Machine("ali@SERVER01");
         (await b.CloneAsync(created.ShareId)).ShouldSucceed();
         return (world, a, b, created.ShareId);
     }
-
-    private static Task<(SyncWorld World, Machine A, Machine B, ShareId ShareId)> RawTwoMachines(params (string Path, string Content)[] files) =>
-        RunSyncTests.TwoMachines(files);
 
     private static byte[] Gzip(byte[] content)
     {

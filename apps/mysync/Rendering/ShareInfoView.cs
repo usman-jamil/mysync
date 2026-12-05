@@ -47,10 +47,15 @@ internal static class ShareInfoView
         }
 
         ConsoleOutput.Write(fields);
+        if (info.Compression == Domain.Manifests.CompressionSetting.None)
+        {
+            string named = info.Names.Count > 0 ? info.Names[0].Value : info.ShareId.ToString();
+            TurnOnHint(info.RootPath is null ? named : null);
+        }
     }
 
-    /// <summary><c>mysync compression [on|off]</c>.</summary>
-    public static void Render(Application.Shares.Compression.CompressionResponse compression, bool changing)
+    /// <summary><c>mysync compression [on|off]</c>; <paramref name="forOtherShare"/>: it was named with <c>--share</c>.</summary>
+    public static void Render(Application.Shares.Compression.CompressionResponse compression, bool changing, bool forOtherShare = false)
     {
         ArgumentNullException.ThrowIfNull(compression);
 
@@ -59,6 +64,11 @@ internal static class ShareInfoView
         if (!changing)
         {
             AnsiConsole.MarkupLine($"Compression is {(on ? "[green]on[/] (gzip)" : "off")} for {share}.");
+            if (!on)
+            {
+                TurnOnHint(forOtherShare ? compression.Name?.Value ?? compression.ShareId.ToString() : null);
+            }
+
             return;
         }
 
@@ -153,6 +163,15 @@ internal static class ShareInfoView
             ConsoleOutput.Warn($"The storage still keeps {deleted.RecoverableCopies} deleted {(deleted.RecoverableCopies == 1 ? "copy" : "copies")}: on Azure, soft delete or blob versioning (restorable until the account's retention period ends); on S3, bucket versioning (kept until a lifecycle rule or you remove the old versions and delete markers). Purge them if the data must be gone now.");
         }
     }
+
+    /// <summary>
+    /// For a share with compression off (made before it was the default, or with <c>--no-compress</c>):
+    /// how to turn it on. Only where the setting is shown, never on every sync or push.
+    /// </summary>
+    private static void TurnOnHint(string? otherShare) =>
+        AnsiConsole.MarkupLine(ConsoleOutput.Muted(otherShare is null
+            ? "Turn it on with: mysync compression on"
+            : $"Turn it on with: mysync compression on --share {otherShare}"));
 
     private static void Add(Grid fields, string label, string value) => fields.AddRow(ConsoleOutput.Label(label), ConsoleOutput.Value(value));
 }

@@ -35,6 +35,30 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
+    [InlineData("init")]
+    [InlineData("push")]
+    public async Task Help_Should_ListNoCompress_AndNotTheDeprecatedCompress(string command)
+    {
+        CliResult result = await CliProcess.RunAsync(_a.Path, new Dictionary<string, string?>(), command, "--help");
+
+        result.ExitCode.ShouldBe(0, result.ToString());
+        result.StdOut.ShouldContain("--no-compress");
+        result.StdOut.ShouldNotContain("--compress");
+    }
+
+    [Theory]
+    [InlineData("init", "--compress", "--no-compress")]
+    [InlineData("push", "logs", "--create", "--no-compress", "--compress")]
+    public async Task CompressWithNoCompress_Should_ExitTwo_BeforeAnyStorageCall(params string[] arguments)
+    {
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_a.Path, arguments);
+
+        result.ExitCode.ShouldBe(2, result.ToString());
+        result.StdErr.ShouldContain("--compress and --no-compress can't be used together");
+        _a.Exists(StateFileNames.State).ShouldBeFalse();
+    }
+
+    [Theory]
     [InlineData("snyc")]
     [InlineData("sync", "--no-such-option")]
     [InlineData("sync", "--parallel", "0")]
@@ -328,6 +352,13 @@ public sealed class CliTests : IDisposable
 
         result.ExitCode.ShouldBe(2, result.ToString());
         result.StdErr.ShouldContain(arguments.Contains("next-wave") && !arguments.Contains("--name") ? "mysync clone next-wave" : "mysync init");
+        if (arguments.Contains("--compress"))
+        {
+            result.StdErr.ShouldContain("Run 'mysync init' first");
+            result.StdErr.ShouldContain("new shares are compressed by default");
+            result.StdErr.ShouldNotContain("init --compress");
+        }
+
         _a.Exists(StateFileNames.State).ShouldBeFalse();
     }
 
@@ -927,16 +958,22 @@ public sealed class CliTests : IDisposable
         string log = string.Concat(Enumerable.Range(0, 3000).Select(i => $"2026-11-22 INFO request {i} served\n"));
         _a.WriteFile("app.log", log);
 
-        CliResult created = await RunAsync(_a, "init", "--name", "cli-logs-" + Guid.NewGuid().ToString("N")[..8], "--compress");
+        string name = "cli-logs-" + Guid.NewGuid().ToString("N")[..8];
+        CliResult created = await RunAsync(_a, "init", "--name", name); // compressed by default
         created.ExitCode.ShouldBe(0, created.ToString());
         created.StdOut.ShouldContain("(compression on)");
+        created.StdOut.ShouldNotContain("compression is off");
+        created.StdErr.ShouldNotContain("--compress");
         CliResult firstSync = await RunAsync(_a, "sync");
         firstSync.ExitCode.ShouldBe(0, firstSync.ToString());
         firstSync.StdOut.ShouldMatch(@"↑ 1 file [0-9.]+ KB \(sent [0-9.]+ (KB|B)\)");
 
         CliResult shown = await RunAsync(_a, "compression");
         shown.StdOut.ShouldContain("Compression is on (gzip) for cli-logs-");
-        (await RunAsync(_a, "info")).StdOut.ShouldMatch(@"Compression\s+on \(gzip\)");
+        shown.StdOut.ShouldNotContain("Turn it on");
+        CliResult infoText = await RunAsync(_a, "info");
+        infoText.StdOut.ShouldMatch(@"Compression\s+on \(gzip\)");
+        infoText.StdOut.ShouldNotContain("Turn it on");
         using (var info = JsonDocument.Parse((await RunAsync(_a, "info", "--json")).StdOut))
         {
             info.RootElement.GetProperty("compression").GetString().ShouldBe("gzip");
@@ -960,14 +997,50 @@ public sealed class CliTests : IDisposable
         }
 
         (await RunAsync(_a, "compression", "off")).StdOut.ShouldContain("already off");
+
+        // Off: where the setting is shown, one hint on how to turn it on (never in --json).
+        Lines((await RunAsync(_a, "compression")).StdOut).ShouldContain("Turn it on with: mysync compression on");
+        Lines((await RunAsync(_a, "info")).StdOut).ShouldContain("Turn it on with: mysync compression on");
+        (await RunAsync(_a, "info", "--json")).StdOut.ShouldNotContain("Turn it on");
+        (await RunAsync(_a, "compression", "--json")).StdOut.ShouldNotContain("Turn it on");
+        (await RunAsync(_b, "compression", "--share", name)).StdOut.ShouldContain($"Turn it on with: mysync compression on --share {name}");
+        (await RunAsync(_b, "info", name)).StdOut.ShouldContain($"Turn it on with: mysync compression on --share {name}");
         (await RunAsync(_b, "compression", "on", "--share", ShareIdOf(_a))).StdOut.ShouldContain("Compression is on");
+    }
+
+    [Fact]
+    public async Task InitWithTheDeprecatedCompress_Should_StillCompress_WithOneWarning_AndExitZero()
+    {
+        CliResult created = await InitAsync(_a, "--compress");
+        CliResult json = await InitAsync(_b, "--compress", "--json");
+
+        created.ExitCode.ShouldBe(0, created.ToString());
+        created.StdErr.Split("--compress is no longer needed: new shares are compressed by default.").Length.ShouldBe(2, created.ToString());
+        created.StdOut.ShouldContain("(compression on)");
+        json.ExitCode.ShouldBe(0, json.ToString());
+        json.StdErr.ShouldContain("--compress is no longer needed"); // init's --json has no warnings: stderr, as for people
+        using var document = JsonDocument.Parse(json.StdOut);
+        document.RootElement.GetProperty("compression").GetString().ShouldBe("gzip");
+    }
+
+    [Fact]
+    public async Task InitWithNoCompress_Should_SaySo_AndMakeAnUncompressedShare()
+    {
+        CliResult created = await InitAsync(_a, "--no-compress");
+
+        created.ExitCode.ShouldBe(0, created.ToString());
+        created.StdOut.ShouldContain("Files are stored as they are (compression is off).");
+        created.StdErr.ShouldNotContain("--compress");
+        using var json = JsonDocument.Parse((await RunAsync(_a, "compression", "--json")).StdOut);
+        json.RootElement.GetProperty("compression").GetString().ShouldBe("none");
+        json.RootElement.GetProperty("formatVersion").GetInt32().ShouldBe(1);
     }
 
     [Fact]
     public async Task AStoredFileInAnEncodingThisMysyncDoesntKnow_Should_ExitEight_AndSayUpgrade()
     {
         _a.WriteFile("data.log", string.Concat(Enumerable.Repeat("line\n", 500)));
-        (await RunAsync(_a, "init", "--name", "cli-enc-" + Guid.NewGuid().ToString("N")[..8], "--compress")).ExitCode.ShouldBe(0);
+        (await RunAsync(_a, "init", "--name", "cli-enc-" + Guid.NewGuid().ToString("N")[..8])).ExitCode.ShouldBe(0);
         (await RunAsync(_a, "sync")).ExitCode.ShouldBe(0);
         Azure.Storage.Blobs.BlobContainerClient container = new(_azure.ConnectionString, _container);
         string blob = MySync.Domain.Storage.ShareLayout.For(MySync.Domain.Shares.ShareReference.Parse(ShareIdOf(_a)).Value.Id!)
@@ -981,6 +1054,8 @@ public sealed class CliTests : IDisposable
         printed.ExitCode.ShouldBe(8, printed.ToString());
         printed.StdErr.ShouldContain("Upgrade mysync");
     }
+
+    private static string[] Lines(string text) => [.. text.Split('\n').Select(line => line.TrimEnd('\r'))];
 
     private Dictionary<string, string?> Environment() => new()
     {

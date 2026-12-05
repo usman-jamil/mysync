@@ -150,10 +150,14 @@ internal static class KnownCommands
                 string init = arg switch
                 {
                     "--name" when i + 1 < args.Count => $"mysync init --name {args[i + 1]}",
-                    "--compress" => "mysync init --compress",
                     "--force" => "mysync init --force",
                     _ => "mysync init --name <name>",
                 };
+                if (arg == "--compress")
+                {
+                    return $"'mysync {verb} --compress' is gone: shares are created by 'mysync init', and new shares are compressed by default. Run 'mysync init' first, then 'mysync {verb}'. To work on an existing share, run 'mysync clone <name>' and 'mysync {verb}' in its folder.";
+                }
+
                 return $"'mysync {verb} {arg}' is gone: shares are created by 'mysync init'. Run '{init}' first, then 'mysync {verb}'. To work on an existing share, run 'mysync clone <name>' and 'mysync {verb}' in its folder.";
             }
 

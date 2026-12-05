@@ -37,7 +37,11 @@ namespace MySync.Application.Sync.Push;
 /// <param name="Include"><c>--include</c> patterns: if any, only files matching one are pushed.</param>
 /// <param name="Exclude"><c>--exclude</c> patterns: files matching one are not pushed (exclude wins).</param>
 /// <param name="MaxSize"><c>--max-size</c>: files larger than this are not pushed (<see cref="ByteSize"/>).</param>
-/// <param name="Compress">With <see cref="Create"/>: a share this push creates has compression on. Otherwise (or for a share that exists) the share's own setting applies, with a warning.</param>
+/// <param name="Compression">
+/// With <see cref="Create"/>: the setting a share this push creates starts with; <c>null</c> for
+/// <see cref="CompressionSettings.DefaultForNewShares"/> (on), <see cref="CompressionSetting.None"/> for
+/// <c>--no-compress</c>. A share that exists always keeps its own setting; asking for the other one gets a warning.
+/// </param>
 public sealed record PushCommand(
     ShareReference Share,
     IReadOnlyList<string> Paths,
@@ -52,7 +56,7 @@ public sealed record PushCommand(
     IReadOnlyList<string>? Include = null,
     IReadOnlyList<string>? Exclude = null,
     string? MaxSize = null,
-    bool Compress = false) : ICommand<PushReport>
+    CompressionSetting? Compression = null) : ICommand<PushReport>
 {
     /// <summary>Any filter option was given.</summary>
     public bool HasFilters => UpdatedSince is not null || Include is { Count: > 0 } || Exclude is { Count: > 0 } || MaxSize is not null;
@@ -254,7 +258,7 @@ internal sealed class PushCommandHandler(
         bool created = false;
         if (share is null && !command.DryRun)
         {
-            CompressionSetting setting = command.Compress ? CompressionSetting.Gzip : CompressionSetting.None;
+            CompressionSetting setting = command.Compression ?? CompressionSettings.DefaultForNewShares;
             Result<PushShare> made = await CreateOrJoinAsync(command.Share.Name!, setting, picked.Value, cancellationToken);
             if (made.IsFailure)
             {
@@ -815,22 +819,27 @@ internal sealed class PushCommandHandler(
 
     /// <summary>
     /// The setting this push uploads with: the share's own, or for a share it is about to create
-    /// (a dry run of <c>--create</c>) what <c>--compress</c> asks for.
+    /// (a dry run of <c>--create</c>) the one it would start with: the default, unless <c>--no-compress</c>.
     /// </summary>
     private static CompressionSetting CompressionOf(PushShare? share, PushCommand command) =>
         share?.Head.Manifest.Compression
-        ?? (command.Create && command.Compress ? CompressionSetting.Gzip : CompressionSetting.None);
+        ?? command.Compression ?? CompressionSettings.DefaultForNewShares;
 
     /// <summary>
-    /// <c>--compress</c> only decides how a share this push creates starts. For a share that exists it
-    /// changes nothing (as <c>compression on</c> would); say so when the share's setting is off.
+    /// The asked-for setting only decides how a share this push creates starts. For a share that exists
+    /// it changes nothing (as <c>mysync compression</c> would); say so when the share's setting differs.
     /// </summary>
     private static void WarnIfCompressIgnored(PushCommand command, PushShare? share, List<string> warnings)
     {
-        if (command.Compress && share is { CreatedHere: false } && share.Head.Manifest.Compression == CompressionSetting.None)
+        if (command.Compression is not { } asked || share is not { CreatedHere: false } || share.Head.Manifest.Compression == asked)
         {
-            warnings.Add($"Compression is a setting of the share. Turn it on with: mysync compression on --share {share.Name?.Value ?? share.ShareId.ToString()}");
+            return;
         }
+
+        string name = share.Name?.Value ?? share.ShareId.ToString();
+        warnings.Add(asked == CompressionSetting.Gzip
+            ? $"Compression is a setting of the share. Turn it on with: mysync compression on --share {name}"
+            : $"Compression is a setting of the share. Turn it off with: mysync compression off --share {name}");
     }
 
     private static SkippedPath ToSkip(SkippedLocalPath local) => new(local.Path, local.Reason switch

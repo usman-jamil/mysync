@@ -1,9 +1,11 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json.Nodes;
 using MySync.Application.Abstractions.Publishing;
 using MySync.Application.Publishing.Publish;
 using MySync.Domain.Publishing;
 using MySync.Domain.Shares;
+using MySync.Domain.Storage;
 using MySync.Testing;
 using Shouldly;
 using Xunit;
@@ -104,6 +106,28 @@ public abstract class PublishingTests : IDisposable
     }
 
     [Fact]
+    public async Task ADefaultShare_Should_PublishItsCompressedFiles_ServedSoEveryClientGetsTheOriginalBytes()
+    {
+        // A share made with no compression option is compressed (the default): a compressible file is
+        // stored gzip, and a server-side copy keeps it gzip with its header; a streamed one is published raw.
+        _ = _publishing.PublishBaseUrl;
+        _a.Publishing = _publishing;
+        string log = string.Concat(Enumerable.Range(0, 200).Select(i => $"GET /item/{i} 200 0.003s\n"));
+        _a.Folder.WriteFile("logs/app.log", log);
+        ShareId shareId = await _a.CreateAsync();
+        (await _shares.PropertiesAsync(_a.Place, ShareLayout.For(shareId).ObjectBlob(ManifestBuilder.HashOf(log)))).ContentEncoding.ShouldBe("gzip");
+
+        PublishReport report = Machine.Ok(await _a.PublishAsync());
+
+        report.Verified.ShouldBeTrue(report.VerificationDetail);
+        using HttpResponseMessage served = await GetAsync($"{_publishing.PublishBaseUrl}/p/{report.PublishId}/files/logs/app.log");
+        byte[] body = await served.Content.ReadAsByteArrayAsync(Ct);
+        bool streamed = ExpectedCopy() == CopyMethod.Streamed;
+        served.Content.Headers.ContentEncoding.ShouldBe(streamed ? [] : ["gzip"]);
+        Decoded(body, gzip: !streamed).ShouldBe(System.Text.Encoding.UTF8.GetBytes(log));
+    }
+
+    [Fact]
     public async Task Unpublish_FromAnotherMachine_And_Delete_Should_TakeEveryPublicationDown()
     {
         ShareId shareId = await SharedAsync();
@@ -148,6 +172,19 @@ public abstract class PublishingTests : IDisposable
         HttpResponseMessage response = await _anonymous.GetAsync(new Uri(url), Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, url);
         return response;
+    }
+
+    private static byte[] Decoded(byte[] body, bool gzip)
+    {
+        if (!gzip)
+        {
+            return body;
+        }
+
+        using GZipStream decoder = new(new MemoryStream(body), CompressionMode.Decompress);
+        using MemoryStream decoded = new();
+        decoder.CopyTo(decoded);
+        return decoded.ToArray();
     }
 
     private async Task<string> GetStringAsync(string url)

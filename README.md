@@ -259,11 +259,11 @@ export MYSYNC_S3_REGION=eu-west-1
 # Machine A, in the folder you want to share
 cd ~/projects/report
 mysync init --name q3-report         # without --name, the share is named after the folder (report)
-#   Created share q3-report (0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10). Nothing is uploaded yet.
+#   Created share q3-report (0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10) (compression on). Nothing is uploaded yet.
 #   Upload with:    mysync sync (142 files, 38.2 MB)
 #   Share it with:  mysync clone q3-report
 mysync sync
-#   ↑ 142 files 38.2 MB  ↓ 0 files 0 B  ✗ 0 deleted
+#   ↑ 142 files 38.2 MB (sent 21.7 MB)  ↓ 0 files 0 B  ✗ 0 deleted
 #   Synced (committed revision 2)
 
 # Machine B: a new folder is created for the share
@@ -284,7 +284,7 @@ Each `mysync sync` uploads what changed here and downloads what changed there. I
 
 | Command | What it does |
 | --- | --- |
-| `mysync init [--name <name>]` | Make this folder a new, empty share, named after the folder unless `--name` is given. Nothing is uploaded until the next `sync`. |
+| `mysync init [--name <name>]` | Make this folder a new, empty share, named after the folder unless `--name` is given, stored [compressed](#compression) unless `--no-compress`. Nothing is uploaded until the next `sync`. |
 | `mysync clone <name> [<folder>]` | Clone a share, by its name or share ID, into a new folder named after it (or `<folder>`; `.` for this one), created for it. `--force` merges a folder that already has files. If the clone fails or is cancelled, what it created is removed again. |
 | `mysync sync` | Two-way sync this folder with its share (after `init` or `clone`). |
 | `mysync shares` | List every named share: its name and share ID. |
@@ -309,7 +309,7 @@ Each `mysync sync` uploads what changed here and downloads what changed there. I
 Options for `init`:
 
 - `--name <name>`: the share's name. Without it, the name is made from the folder's name (`Q3 Reports` becomes `q3-reports`); if that can't be a share name, `init` asks for `--name`.
-- `--compress`: store the share's files compressed. See [Compression](#compression).
+- `--no-compress`: store the share's files as they are. New shares are compressed by default; see [Compression](#compression).
 - `--force`: allow your home folder or a drive root.
 
 Options for `sync`:
@@ -324,9 +324,12 @@ Options for `clone`: `--force`, to clone into a folder that already has files. T
 > [!NOTE]
 > **Changed in 0.14:** `mysync sync --name <name>` and `mysync sync <share>` are gone. Use `mysync init --name <name>` (then `mysync sync`) and `mysync clone <share>`. The old forms exit 2 and say what to run instead.
 
+> [!NOTE]
+> **Changed in 0.17:** new shares (`mysync init`, `mysync push --create`) are [compressed](#compression) by default; `--no-compress` opts out. `--compress` still works but does nothing (it only warns), so existing scripts keep running. Every machine needs mysync 0.7.5 or later to use a new share: older ones refuse it with "upgrade mysync". Existing shares are left as they were.
+
 Options for `resolve`: `--all`, `-n, --dry-run`.
 
-Options for `push`: `--updated-since <duration|time|last>`, `--include <pattern>`, `--exclude <pattern>` (both repeatable), `--max-size <size>`, `--host <name>`, `--create`, `--compress` (with `--create`), `--no-info`, `-n, --dry-run`, `--force`. See [Collecting from servers](#collecting-from-servers).
+Options for `push`: `--updated-since <duration|time|last>`, `--include <pattern>`, `--exclude <pattern>` (both repeatable), `--max-size <size>`, `--host <name>`, `--create`, `--no-compress` (with `--create`), `--no-info`, `-n, --dry-run`, `--force`. See [Collecting from servers](#collecting-from-servers).
 
 Options for `pull`: `--to <folder>`, `--latest`, `--host <name>` (repeatable, with `--latest`), `--overwrite`, `-n, --dry-run`. See [Getting the data back](#getting-the-data-back) and [Just a copy](#just-a-copy).
 
@@ -356,22 +359,27 @@ Every share has a name, like `q3-report`, so you can type `mysync clone q3-repor
 
 ## Compression
 
-A share can store its files compressed, so large text files (logs, CSV, SQL scripts, JSON) move to and from servers faster. You only ever see your real files: every machine decompresses as it downloads.
+New shares store their files compressed, so large text files (logs, CSV, SQL scripts, JSON) move to and from servers faster. You don't have to ask for it, and you only ever see your real files: every machine decompresses as it downloads.
 
 ```bash
-mysync init --name app-logs --compress   # a new share, compressed from the start
+mysync init --name app-logs              # a new share: compressed from the start
 mysync sync
 #   ↑ 214 files 1.3 GB (sent 142 MB)  ↓ 0 files 0 B  ✗ 0 deleted
-mysync push app-logs /var/log/app --create --compress   # the same, from a server (see Collecting from servers)
 
-mysync compression on                    # an existing share, in its folder
+mysync init --name raw-data --no-compress   # opt out: files are stored as they are
+mysync push app-logs /var/log/app --create --no-compress   # the same, from a server (see Collecting from servers)
+
 mysync compression                       # show the setting (also in mysync info)
-mysync compression off
+mysync compression off                   # stop compressing what is uploaded from now on
+mysync compression on                    # an existing share made before 0.17, in its folder
 ```
 
-- **It's a setting of the share,** recorded in the share itself, so every machine applies it and no one has to remember a flag. `--compress` on `push` into a share that exists is ignored, with a warning pointing to `mysync compression on`.
-- **It applies to files uploaded from then on.** Files already stored stay as they are; turning it on or off never re-uploads or rewrites anything.
+- **It's a setting of the share,** recorded in the share itself, so every machine applies it and no one has to remember a flag. It is on for every new share; `--no-compress` on `init` or `push --create` makes one with it off, and `mysync compression off` turns it off later.
 - **Some files are stored as they are anyway:** files under 512 bytes; types that are already compressed (`zip`, `gz`, `7z` and other archives, images such as `jpg` and `png`, audio and video, `docx`/`xlsx`/`pptx`, `pdf`, fonts); and anything that a quick test shows doesn't shrink by at least 10%.
+- **Existing shares stay as they were.** A share made before 0.17 (or with `--no-compress`) keeps compression off until someone runs `mysync compression on`; `mysync info` and `mysync compression` show how. Nothing is migrated.
+- **It applies to files uploaded from then on.** Files already stored stay as they are; turning it on or off never re-uploads or rewrites anything.
+- **`push` into a share that exists** always follows the share's setting. Asking for the other one (`--no-compress` on a compressed share, or the old `--compress` on an uncompressed one) changes nothing and warns, pointing to `mysync compression off|on --share <name>`.
+- **`--compress` is no longer needed.** It is still accepted on `init` and `push`, so older scripts keep working, and only adds a warning.
 - **Every machine needs a mysync that supports it** (0.7.5 or later). An older one refuses a compressed share with "upgrade mysync" rather than misreading it. This stays true after `compression off`, because some files may still be stored compressed.
 - **It costs CPU on the uploading machine.** `MYSYNC_COMPRESSION_LEVEL=optimal` compresses harder, at more CPU. Downloads cost little.
 - **Publishing works the same:** published files are served compressed and every browser, `curl` and PowerShell gets the original bytes; the checksums are of the real files.
@@ -511,7 +519,7 @@ mysync tui
 
 ```text
 $ mysync push incident-logs /var/log/app /etc/app/config.yml
-Pushed 214 files (1.3 GB; 187 uploaded, 27 already stored) to incident-logs
+Pushed 214 files (1.3 GB; 187 uploaded, 27 already stored, sent 142 MB) to incident-logs
   folder:  web01/20261121-051207Z/
   revision 42
 Get them with:  mysync clone incident-logs      (or mysync sync, in a folder already cloned from it)
@@ -536,7 +544,7 @@ incident-logs/
 - **The host:** the machine's name, or `--host <name>`. Two pushes in the same second get `…-2`, `…-3`.
 - **Many servers at once:** each writes its own folder, so twenty servers can push to one share at the same moment.
 - **Getting the files:** on a laptop, `mysync clone incident-logs`, or `mysync sync` in a folder already cloned from it. The pushed folders are ordinary synced files from then on: edit or delete them and sync as usual.
-- **A new share:** `--create` creates the share (by name) if it doesn't exist yet; add `--compress` to create it with [compression](#compression) on (good for logs). For a share that already exists, `--compress` changes nothing: it warns and points to `mysync compression on --share <name>`.
+- **A new share:** `--create` creates the share (by name) if it doesn't exist yet, with [compression](#compression) on like every new share (good for logs); add `--no-compress` to create it with compression off. For a share that already exists, the option changes nothing: the share's own setting applies, and asking for the other one warns and points to `mysync compression on|off --share <name>`. The old `--compress` is still accepted and only warns.
 - **Trying it first:** `-n, --dry-run` reads the files and shows the target folder and what would be uploaded, without changing anything.
 - **Refused:** pushing a folder that already syncs with that share (use `mysync sync` there), and the home folder or a drive root without `--force`.
 - Files that can't be read (locked, removed meanwhile, symlinks) are skipped and listed; the rest is pushed and the exit code is 9.

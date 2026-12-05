@@ -452,12 +452,20 @@ jobs:
           `mysync diff` shows what differs (a patch, with the resolve commands to paste),
           `mysync resolve <path> --keep local|remote` decides one, `mysync info` describes the share,
           `mysync shares` lists every named share, `mysync rename <name>` renames this one,
-          `mysync compression on` stores the share's files compressed from then on,
+          `mysync compression on|off` changes whether the share's files are stored compressed from then on,
           `mysync push <share> /var/log/app` adds a server's files to a share without syncing (one way, its own folder; `--updated-since last` takes only what changed since the previous push),
           `mysync pull <share> --latest` downloads the newest push of each host (or any folder, or the whole share) into an ordinary folder, read-only,
           `mysync tui` opens a full-screen terminal interface for the folder (status, sync with progress, conflicts, push),
           `mysync gc` removes stored files no recent revision uses, and `mysync delete --yes` removes a share
           for every machine (local files stay). Every command takes `--json`.
+
+          ### New shares are compressed by default (since 0.17)
+
+          - `mysync init` and `mysync push --create` make shares that store their files compressed
+            (files that don't shrink, already-compressed types and files under 512 bytes stay as they are).
+            `--no-compress` opts out; `mysync compression off` turns it off later. Existing shares are left as they were.
+          - `--compress` still works but does nothing: it only warns, so existing scripts keep running.
+          - Every machine needs mysync 0.7.5 or later to use a new share; older ones refuse it with "upgrade mysync".
           NOTES
 
           sed -i -e "s/VERSION/$VERSION/g" -e "s|REPOSITORY|$GITHUB_REPOSITORY|g" -e "s|/TAG/|/$TAG/|g" "$notes"

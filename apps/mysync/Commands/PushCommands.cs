@@ -20,7 +20,8 @@ internal sealed class PushCommands(CommandRunner runner)
     /// <param name="paths">Files and folders to push (default: this folder's contents).</param>
     /// <param name="host">The host folder's name (default: this machine's name).</param>
     /// <param name="create">Create the share (by name) if it doesn't exist.</param>
-    /// <param name="compress">With --create: a share this push creates stores its files compressed (as init --compress).</param>
+    /// <param name="noCompress">With --create: a share this push creates stores its files as they are (new shares are compressed by default).</param>
+    /// <param name="compress">Deprecated: compression is the default. Accepted, with a warning.</param>
     /// <param name="noInfo">Don't add _mysync-push.json (where the data came from) to the folder.</param>
     /// <param name="dryRun">-n, Read the files and show what would be pushed, without uploading anything.</param>
     /// <param name="force">Allow the home folder or a drive root as a source.</param>
@@ -34,7 +35,7 @@ internal sealed class PushCommands(CommandRunner runner)
         [Argument] string? share = null,
         string? host = null,
         bool create = false,
-        bool compress = false,
+        bool noCompress = false,
         bool noInfo = false,
         bool dryRun = false,
         bool force = false,
@@ -42,6 +43,7 @@ internal sealed class PushCommands(CommandRunner runner)
         string[]? include = null,
         string[]? exclude = null,
         string? maxSize = null,
+        [Hidden] bool compress = false,
         CancellationToken cancellationToken = default,
         [Argument] params string[] paths) =>
         runner.RunAsync(async () =>
@@ -49,6 +51,11 @@ internal sealed class PushCommands(CommandRunner runner)
             if (share is null)
             {
                 return runner.Fail(PushNeedsShare);
+            }
+
+            if (CompressionOption.BothGiven(compress, noCompress))
+            {
+                return runner.Fail(CompressionOption.Conflict);
             }
 
             Result<ShareReference> reference = ShareReference.Parse(share);
@@ -69,10 +76,15 @@ internal sealed class PushCommands(CommandRunner runner)
                 Include = include ?? [],
                 Exclude = exclude ?? [],
                 MaxSize = maxSize,
-                Compress = compress,
+                Compression = CompressionOption.Setting(compress, noCompress),
             };
             Result<PushReport> pushed = await SyncProgressDisplay.RunAsync(runner.Options, progress =>
                 runner.SendAsync<PushCommand, PushReport>(command with { Progress = progress }, cancellationToken));
+            if (pushed.IsFailure && compress && !runner.Options.Json)
+            {
+                ConsoleOutput.Warn(CompressionOption.NoLongerNeeded);
+            }
+
             if (pushed.IsFailure)
             {
                 int failed = runner.Fail(pushed.Error);
@@ -85,15 +97,27 @@ internal sealed class PushCommands(CommandRunner runner)
                 return failed;
             }
 
-            int exitCode = ExitCodeOf(pushed.Value);
+            PushReport report = compress ? WithCompressWarning(pushed.Value) : pushed.Value;
+            int exitCode = ExitCodeOf(report);
             if (runner.Options.Json)
             {
-                return JsonOutput.Write(pushed.Value, exitCode);
+                return JsonOutput.Write(report, exitCode);
             }
 
-            PushReportView.Render(pushed.Value);
+            PushReportView.Render(report);
             return exitCode;
         }, cancellationToken);
+
+    /// <summary>
+    /// The deprecated <c>--compress</c>'s one warning, unless the push went into an existing share with
+    /// compression off: that already has its own ("Turn it on with: mysync compression on …").
+    /// </summary>
+    internal static PushReport WithCompressWarning(PushReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        bool shareWarned = !report.Created && report.Compression == Domain.Manifests.CompressionSetting.None;
+        return shareWarned ? report : report with { Warnings = report.Warnings.Add(CompressionOption.NoLongerNeeded) };
+    }
 
     /// <summary>A push never has conflicts or trips the mass-delete guard: 0, or 9 if paths were skipped.</summary>
     internal static int ExitCodeOf(PushReport report)

@@ -247,8 +247,8 @@ internal sealed class Machine
     public Task<Result<MySync.Application.Session.FolderStatus>> FolderStatusAsync(MySync.Application.Session.GetFolderStatusQuery? query = null) =>
         Query<MySync.Application.Session.GetFolderStatusQuery, MySync.Application.Session.FolderStatus>(query ?? new MySync.Application.Session.GetFolderStatusQuery());
 
-    public Task<Result<InitShareResponse>> InitializeAsync(string name, bool compress = false) =>
-        InitAsync(new InitShareCommand(ShareName.Create(name).Value, compress));
+    public Task<Result<InitShareResponse>> InitializeAsync(string name, CompressionSetting? compression = null) =>
+        InitAsync(new InitShareCommand(ShareName.Create(name).Value, compression));
 
     public Task<Result<GarbageReport>> GcAsync(CollectGarbageCommand? command = null) =>
         Send<CollectGarbageCommand, GarbageReport>(command ?? new CollectGarbageCommand());

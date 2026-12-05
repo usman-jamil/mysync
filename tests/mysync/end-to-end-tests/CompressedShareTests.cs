@@ -19,7 +19,7 @@ public sealed class AzureCompressedShareTests(StorageFixture storage) : Compress
 public sealed class S3CompressedShareTests(StorageFixture storage) : CompressedShareTests(storage.S3);
 
 /// <summary>
-/// A compressed share on real storage with the full DI graph (CLAUDE.md §6, §9): text stored gzip
+/// A compressed share (the default for a new one) on real storage with the full DI graph (CLAUDE.md §6, §9): text stored gzip
 /// (Content-Encoding: gzip on the object, round-tripping), an already-compressed file raw, both
 /// machines always byte-identical, through edits, a conflict and its resolution, and compression
 /// turned off again.
@@ -47,7 +47,7 @@ public abstract class CompressedShareTests : IDisposable
         byte[] zip = RandomBytes(300_000);
         _a.Folder.WriteFile("logs/app.log", log).WriteFile("dist/bundle.zip", zip).WriteFile("notes.md", "# notes\n" + new string('n', 2000));
 
-        CreatedShare created = Ok(await _a.CreateCompressedAsync());
+        CreatedShare created = Ok(await _a.CreateNamedAsync("e2e-" + Guid.NewGuid().ToString("N")[..12])); // compressed: the default
         ShareId shareId = created.ShareId;
         created.Compression.ShouldBe(CompressionSetting.Gzip);
         created.Uploaded.StoredBytes.ShouldBeLessThan(created.Uploaded.Bytes);
@@ -95,6 +95,51 @@ public abstract class CompressedShareTests : IDisposable
         Ok(await c.CloneAsync(shareId));
         c.Folder.Files().ShouldBe(_a.Folder.Files());
     }
+
+    [Fact]
+    public async Task TheQuickStart_WithNoCompressionOption_Should_StoreCompressibleFilesGzip_AndTheRestRaw()
+    {
+        byte[] text = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 400).Select(i => $"line {i} of the readme\n")));
+        byte[] png = [0x89, .. "PNG\r\n"u8, .. Encoding.UTF8.GetBytes(new string('p', 4000))]; // compressible bytes, but a .png: stored as is
+        byte[] small = Encoding.UTF8.GetBytes(new string('s', 400)); // under the policy's 512-byte floor
+        _a.Folder.WriteFile("docs/readme.md", text).WriteFile("img/logo.png", png).WriteFile("small.txt", small);
+
+        ShareId shareId = await _a.CreateAsync(); // init with no compression option, then sync
+
+        (await HeadAsync(shareId)).ShouldSatisfyAllConditions(
+            head => head.Compression.ShouldBe(CompressionSetting.Gzip),
+            head => head.FormatVersion.ShouldBe(Manifest.CompressionFormatVersion));
+        (await PropertiesAsync(shareId, text)).ContentEncoding.ShouldBe("gzip");
+        (await PropertiesAsync(shareId, png)).ContentEncoding.ShouldBeNull();
+        (await PropertiesAsync(shareId, small)).ContentEncoding.ShouldBeNull();
+
+        Ok(await _b.CloneAsync(shareId));
+        ShouldBeIdentical();
+    }
+
+    [Fact]
+    public async Task AShareMadeWithNoCompress_Should_SyncBetweenTwoMachines_AndStayFormatOne()
+    {
+        byte[] log = BigLog(200_000);
+        _a.Folder.WriteFile("logs/app.log", log);
+
+        ShareId shareId = Ok(await _a.CreateUncompressedAsync()).ShareId;
+        Ok(await _b.CloneAsync(shareId));
+        byte[] longer = [.. log, .. Encoding.UTF8.GetBytes("appended on b\n")];
+        _b.Folder.WriteFile("logs/app.log", longer);
+        Ok(await _b.SyncAsync()).Uploaded.Compressed.ShouldBeFalse();
+        Ok(await _a.SyncAsync());
+        ShouldBeIdentical();
+
+        (await HeadAsync(shareId)).ShouldSatisfyAllConditions(
+            head => head.Compression.ShouldBe(CompressionSetting.None),
+            head => head.FormatVersion.ShouldBe(Manifest.CurrentFormatVersion));
+        (await PropertiesAsync(shareId, log)).ContentEncoding.ShouldBeNull();
+        (await PropertiesAsync(shareId, longer)).ContentEncoding.ShouldBeNull();
+    }
+
+    private Task<Manifest> HeadAsync(ShareId shareId) =>
+        _a.WithStoreAsync(async store => (await store.GetManifestAsync(shareId, TestContext.Current.CancellationToken)).Value!.Manifest);
 
     private void ShouldBeIdentical()
     {

@@ -8,7 +8,7 @@ using SharedKernel;
 namespace MySync.Cli.Commands;
 
 /// <summary>
-/// <c>mysync init [--name &lt;name&gt;] [--compress] [--force]</c> (CLAUDE.md §9): make this folder a
+/// <c>mysync init [--name &lt;name&gt;] [--no-compress] [--force]</c> (CLAUDE.md §9): make this folder a
 /// new, empty share, like <c>git init</c>. Nothing is uploaded: the first <c>mysync sync</c> does
 /// that. A share is only ever created here (or by <c>push --create</c>), never by <c>sync</c>.
 /// </summary>
@@ -19,13 +19,19 @@ internal sealed class InitCommands(CommandRunner runner)
     /// uploaded: run 'mysync sync' next. Others then get it with 'mysync clone' and its name.
     /// </summary>
     /// <param name="name">The share's name (default: made from this folder's name): 3-40 letters a-z, digits and '-'.</param>
-    /// <param name="compress">Store the share's files gzip-compressed (a setting of the share; see 'mysync compression').</param>
+    /// <param name="noCompress">Store the share's files as they are (new shares are compressed by default; see 'mysync compression').</param>
     /// <param name="force">Allow your home folder or a drive root.</param>
+    /// <param name="compress">Deprecated: compression is the default. Accepted, with a warning.</param>
     /// <param name="cancellationToken">Ctrl+C.</param>
     [Command("init")]
-    public Task<int> Init(string? name = null, bool compress = false, bool force = false, CancellationToken cancellationToken = default) =>
+    public Task<int> Init(string? name = null, bool noCompress = false, bool force = false, [Hidden] bool compress = false, CancellationToken cancellationToken = default) =>
         runner.RunAsync(async () =>
         {
+            if (CompressionOption.BothGiven(compress, noCompress))
+            {
+                return runner.Fail(CompressionOption.Conflict);
+            }
+
             ShareName? shareName = null;
             if (name is not null)
             {
@@ -44,10 +50,15 @@ internal sealed class InitCommands(CommandRunner runner)
                 return runner.Fail(settings.Error);
             }
 
-            Result<InitShareResponse> created = await runner.SendAsync<InitShareCommand, InitShareResponse>(new InitShareCommand(shareName, compress, force), cancellationToken);
+            Result<InitShareResponse> created = await runner.SendAsync<InitShareCommand, InitShareResponse>(new InitShareCommand(shareName, CompressionOption.Setting(compress, noCompress), force), cancellationToken);
             if (created.IsFailure)
             {
                 return runner.Fail(created.Error);
+            }
+
+            if (compress)
+            {
+                ConsoleOutput.Warn(CompressionOption.NoLongerNeeded);
             }
 
             // What the first sync will upload (counts only, no hashing). Only a report: the share exists either way.

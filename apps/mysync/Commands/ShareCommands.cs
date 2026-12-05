@@ -215,7 +215,7 @@ internal sealed class ShareCommands(CommandRunner runner)
                 return JsonOutput.Write(result.Value, ExitCodes.Success);
             }
 
-            ShareInfoView.Render(result.Value, changing: on is not null);
+            ShareInfoView.Render(result.Value, changing: on is not null, forOtherShare: reference.Value is not null);
             return ExitCodes.Success;
         }, cancellationToken);
 }

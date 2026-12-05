@@ -9,6 +9,7 @@ using MySync.Application.Shares.Delete;
 using MySync.Application.Shares.List;
 using MySync.Application.Shares.Rename;
 using MySync.Application.Sync.Run;
+using MySync.Domain.Manifests;
 using MySync.Domain.Shares;
 using MySync.Infrastructure;
 using MySync.Infrastructure.FileSystem;
@@ -56,12 +57,12 @@ internal sealed class Machine(Backend backend, string place) : IDisposable
             SendAsync<RunSyncCommand, SyncReport>,
             new InitShareCommand(ShareName.Create(name).Value));
 
-    /// <summary>Creates a share with compression on (<c>init --compress</c>, then sync).</summary>
-    public Task<Result<CreatedShare>> CreateCompressedAsync(string? name = null) =>
+    /// <summary>Creates a share with compression off (<c>init --no-compress</c>), then syncs.</summary>
+    public Task<Result<CreatedShare>> CreateUncompressedAsync(string? name = null) =>
         CreatedShare.InitAndSyncAsync(
             SendAsync<InitShareCommand, InitShareResponse>,
             SendAsync<RunSyncCommand, SyncReport>,
-            new InitShareCommand(ShareName.Create(name ?? "e2e-" + Guid.NewGuid().ToString("N")[..12]).Value, Compress: true));
+            new InitShareCommand(ShareName.Create(name ?? "e2e-" + Guid.NewGuid().ToString("N")[..12]).Value, CompressionSetting.None));
 
     public Task<Result<MySync.Application.Shares.Compression.CompressionResponse>> SetCompressionAsync(bool on) =>
         SendAsync<MySync.Application.Shares.Compression.SetCompressionCommand, MySync.Application.Shares.Compression.CompressionResponse>(new(on));

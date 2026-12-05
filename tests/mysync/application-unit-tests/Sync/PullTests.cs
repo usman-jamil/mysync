@@ -38,7 +38,7 @@ public class PullTests
             .WriteFile("scripts/deploy.sh", "#!/bin/sh\necho hi\n", executable: true, mtimeUtc: Old.AddHours(1))
             .WriteFile("logs/app.log", string.Concat(Enumerable.Repeat("GET / 200\n", 200)), mtimeUtc: Old)
             .AddDirectory("empty");
-        CreatedShare created = (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("team").Value, Compress: compress))).ShouldSucceed();
+        CreatedShare created = (await laptop.CreateAsync(new InitShareCommand(ShareName.Create("team").Value, compress ? CompressionSetting.Gzip : CompressionSetting.None))).ShouldSucceed();
         return (world, laptop, world.Machine("ali@COLLECTOR"), created.ShareId);
     }
 

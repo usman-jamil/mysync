@@ -114,7 +114,7 @@ public sealed class Manifest
     };
 
     /// <summary>Revision 1 of a new share.</summary>
-    /// <param name="compression">On for a share created with <c>--compress</c>: revision 1 is then already format 3.</param>
+    /// <param name="compression">On for a new share by default (<see cref="CompressionSettings.DefaultForNewShares"/>): revision 1 is then already format 3.</param>
     public static Result<Manifest> CreateNew(
         ShareId shareId,
         IEnumerable<KeyValuePair<SharePath, ManifestEntry>> entries,
