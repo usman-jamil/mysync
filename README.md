@@ -259,7 +259,7 @@ export MYSYNC_S3_REGION=eu-west-1
 # Machine A, in the folder you want to share
 cd ~/projects/report
 mysync init --name q3-report         # without --name, the share is named after the folder (report)
-#   Created share q3-report (0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10) (compression on). Nothing is uploaded yet.
+#   Created share q3-report (0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10). Nothing is uploaded yet.
 #   Upload with:    mysync sync (142 files, 38.2 MB)
 #   Share it with:  mysync clone q3-report
 mysync sync

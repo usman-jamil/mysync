@@ -961,8 +961,7 @@ public sealed class CliTests : IDisposable
         string name = "cli-logs-" + Guid.NewGuid().ToString("N")[..8];
         CliResult created = await RunAsync(_a, "init", "--name", name); // compressed by default
         created.ExitCode.ShouldBe(0, created.ToString());
-        created.StdOut.ShouldContain("(compression on)");
-        created.StdOut.ShouldNotContain("compression is off");
+        created.StdOut.ShouldNotContain("compression is off"); // the default says nothing
         created.StdErr.ShouldNotContain("--compress");
         CliResult firstSync = await RunAsync(_a, "sync");
         firstSync.ExitCode.ShouldBe(0, firstSync.ToString());
@@ -1016,7 +1015,7 @@ public sealed class CliTests : IDisposable
 
         created.ExitCode.ShouldBe(0, created.ToString());
         created.StdErr.Split("--compress is no longer needed: new shares are compressed by default.").Length.ShouldBe(2, created.ToString());
-        created.StdOut.ShouldContain("(compression on)");
+        created.StdOut.ShouldNotContain("compression is off");
         json.ExitCode.ShouldBe(0, json.ToString());
         json.StdErr.ShouldContain("--compress is no longer needed"); // init's --json has no warnings: stderr, as for people
         using var document = JsonDocument.Parse(json.StdOut);

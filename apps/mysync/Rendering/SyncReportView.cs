@@ -37,9 +37,9 @@ internal static class SyncReportView
         ArgumentNullException.ThrowIfNull(created);
         ArgumentNullException.ThrowIfNull(folder);
 
-        string compressed = created.Compression == CompressionSetting.Gzip ? " (compression on)" : string.Empty;
+        // Compression on is the default and says nothing; only a share made with --no-compress gets a line.
         AnsiConsole.MarkupLine(
-            $"[green]Created share {ConsoleOutput.Value(created.Name.Value)}[/] ({ConsoleOutput.Value(created.ShareId.ToString())}){compressed}. Nothing is uploaded yet.");
+            $"[green]Created share {ConsoleOutput.Value(created.Name.Value)}[/] ({ConsoleOutput.Value(created.ShareId.ToString())}). Nothing is uploaded yet.");
         if (created.Compression == CompressionSetting.None)
         {
             AnsiConsole.MarkupLine("Files are stored as they are (compression is off).");
