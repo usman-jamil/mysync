@@ -88,17 +88,6 @@ public class CloneShareTests
     }
 
     [Fact]
-    public async Task Clone_Should_TreatSomethingThatIsntAnId_AsAName_AndSayNoShareHasIt()
-    {
-        SyncWorld world = new();
-
-        Error error = (await world.Machine("b").CloneAsync("not-a-uuid")).ShouldFail();
-
-        error.Code.ShouldBe("Shares.NameNotFound");
-        error.Type.ShouldBe(ErrorType.NotFound);
-    }
-
-    [Fact]
     public async Task CloneWithForce_Should_MergeLocalFiles_WithoutOverwritingAnything()
     {
         SyncWorld world = new();

@@ -67,7 +67,7 @@ internal sealed class InitShareCommandHandler(
         // A share is never created with a name nobody chose: --name, or this folder's own name.
         if ((command.Name ?? ShareName.SuggestFrom(FolderName(folder.RootPath))) is not { } name)
         {
-            return Result.Failure<InitShareResponse>(ShareErrors.NameRequired(null));
+            return Result.Failure<InitShareResponse>(ShareErrors.NameRequired());
         }
 
         Result<StorageLocation> location = store.GetLocation();

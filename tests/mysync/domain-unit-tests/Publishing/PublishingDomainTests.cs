@@ -33,10 +33,6 @@ public class PublishIdTests
         PublishId.FromBytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 62]).Value.ShouldBe("0000000000000000000010");
     }
 
-    [Fact]
-    public void New_Should_ComeFromTheCryptographicGenerator() =>
-        typeof(PublishId).Assembly.GetReferencedAssemblies().ShouldNotContain(name => name.Name == "System.Random");
-
     [Theory]
     [InlineData("4fQ9xK2mT7bV1nR8sL3pZa", true)]
     [InlineData("4fQ9xK2mT7bV1nR8sL3pZ", false)]
@@ -119,12 +115,32 @@ public class PublicationLayoutTests
     [Theory]
     [InlineData("https://acct.z13.web.core.windows.net")]
     [InlineData("https://acct.z13.web.core.windows.net/")]
-    public void Url_Should_NotDependOnATrailingSlash(string baseUrl) =>
+    public void Url_WhereTheHostServesIndexDocuments_Should_BeTheFolder_WithOrWithoutATrailingSlash(string baseUrl) =>
         PublicationLayout.For(Id).Url(new Uri(baseUrl)).AbsoluteUri.ShouldBe("https://acct.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/");
 
     [Fact]
     public void Url_Should_KeepABasePath() =>
         PublicationLayout.For(Id).Url(new Uri("https://cdn.example.com/shared")).AbsoluteUri.ShouldBe("https://cdn.example.com/shared/p/4fQ9xK2mT7bV1nR8sL3pZa/");
+
+    [Fact]
+    public void Url_WhereTheHostServesNoIndexDocuments_Should_NameIndexHtml_AndFolderOf_GiveTheFolderBack()
+    {
+        Uri baseUrl = new("https://team-publish.s3.eu-west-1.amazonaws.com");
+        Uri url = PublicationLayout.For(Id).Url(baseUrl, servesIndexDocuments: false);
+
+        url.AbsoluteUri.ShouldBe("https://team-publish.s3.eu-west-1.amazonaws.com/p/4fQ9xK2mT7bV1nR8sL3pZa/index.html");
+        PublicationLayout.FolderOf(url).ShouldBe(PublicationLayout.For(Id).FolderUrl(baseUrl));
+        PublicationLayout.FolderOf(PublicationLayout.For(Id).FolderUrl(baseUrl)).ShouldBe(PublicationLayout.For(Id).FolderUrl(baseUrl));
+    }
+
+    [Fact]
+    public void TheDownloadOneLiners_Should_RunTheScriptsInThePublicationFolder()
+    {
+        Uri folder = new("https://acct.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/");
+
+        PublicationLayout.ShellCommand(folder).ShouldBe("curl -fsSL https://acct.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/download.sh | sh");
+        PublicationLayout.PowerShellCommand(folder).ShouldBe("irm https://acct.z13.web.core.windows.net/p/4fQ9xK2mT7bV1nR8sL3pZa/download.ps1 | iex");
+    }
 
     [Fact]
     public void CannotPublish_Should_RefuseWhatAzureCantName()

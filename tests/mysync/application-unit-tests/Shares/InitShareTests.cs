@@ -140,20 +140,6 @@ public class InitShareTests
     }
 
     [Fact]
-    public async Task ATakenName_Should_BeRefused_AndNothingWritten()
-    {
-        SyncWorld world = new();
-        Machine first = world.Machine("usman@DEV-LAPTOP");
-        Machine second = world.Machine("ali@SERVER01");
-        (await first.InitializeAsync("app-config")).ShouldSucceed();
-
-        Error error = (await second.InitializeAsync("app-config")).ShouldFail();
-
-        error.Code.ShouldBe("Shares.NameTaken");
-        second.State.State.ShouldBeNull();
-    }
-
-    [Fact]
     public async Task LosingTheRaceForTheName_Should_BeRefused()
     {
         SyncWorld world = new();
@@ -167,6 +153,7 @@ public class InitShareTests
 
         (await loser.InitializeAsync("app-config")).ShouldFail().Code.ShouldBe("Shares.NameTaken");
         loser.State.State.ShouldBeNull();
+        world.Store.BlobNames.Count(name => name.EndsWith("/manifest.json", StringComparison.Ordinal)).ShouldBe(1); // one share, the winner's
     }
 
     [Fact]

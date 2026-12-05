@@ -34,6 +34,7 @@ public sealed class CompressionFormatTests
         head.Revision.ShouldBe(Rev(1));
         head.FormatVersion.ShouldBe(Manifest.CompressionFormatVersion);
         head.Compression.ShouldBe(CompressionSetting.Gzip);
+        (head.FormatVersion > Manifest.DeletedFormatVersion).ShouldBeTrue(); // so 0.7.0 and older, which read up to 2, refuse it ("upgrade mysync")
     }
 
     [Fact]
@@ -108,22 +109,6 @@ public sealed class CompressionFormatTests
         Restore(1, CompressionSetting.None).Error.Code.ShouldBe("Shares.InvalidManifest");
         Manifest.Restore(2, Share(), Rev(2), Created, Updated, "a", [], new ShareDeletion(Updated, "a"), CompressionSetting.None)
             .Error.Code.ShouldBe("Shares.InvalidManifest");
-    }
-
-    [Fact]
-    public void AFutureFormat_Should_BeRefused_SoThatClientUpgrades()
-    {
-        Restore(4, CompressionSetting.Gzip).Error.Code.ShouldBe("Shares.UnsupportedFormat");
-        Manifest.MaxReadableFormatVersion.ShouldBe(3);
-    }
-
-    [Fact]
-    public void AReaderLimitedToFormatTwo_Should_RefuseACompressedShare()
-    {
-        // What 0.7.0 and older do: anything above their highest format is "upgrade mysync".
-        Manifest compressed = Ok(Manifest.CreateNew(Share(), [], Created, "a", CompressionSetting.Gzip));
-
-        (compressed.FormatVersion > Manifest.DeletedFormatVersion).ShouldBeTrue();
     }
 
     [Theory]

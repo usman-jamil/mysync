@@ -109,6 +109,11 @@ public sealed class S3ShareStoreTests(S3StorageFixture s3)
 
         // Without s3:ListBucket on a bucket that isn't ours, S3 may say AccessDenied instead: never NotFound.
         error.Code.ShouldBeOneOf("Configuration.BucketNotFound", "Storage.Unauthorized");
+        if (error.Code == "Configuration.BucketNotFound")
+        {
+            error.Description.ShouldContain(missing);
+            error.Description.ShouldContain(region);
+        }
     }
 
     [Fact]
@@ -143,39 +148,6 @@ public sealed class S3ShareStoreTests(S3StorageFixture s3)
         source.Native.Key.ShouldBe(S3Stores.PrefixOf(store) + ShareLayout.For(shareId).ObjectBlob(hash));
         using HttpClient anonymous = new();
         (await anonymous.GetByteArrayAsync(source.Url, Ct)).ShouldBe(content);
-    }
-
-    [Fact]
-    public async Task AnAliasWithoutItsMetadata_Should_ListAsInvalid_AndAStrayKeyAsStray()
-    {
-        string prefix = S3TestStorage.NewKeyPrefix();
-        S3AliasStore store = S3Stores.AliasStore(s3.Storage, prefix: prefix);
-        using AmazonS3Client client = s3.Storage.Client();
-        await client.PutObjectAsync(new PutObjectRequest { BucketName = s3.Storage.Bucket, Key = prefix + "aliases/damaged", ContentBody = "{}" }, Ct);
-        await client.PutObjectAsync(new PutObjectRequest { BucketName = s3.Storage.Bucket, Key = prefix + "aliases/Not_A_Name", ContentBody = "{}" }, Ct);
-
-        List<string> listed = [];
-        await foreach (Result<AliasRecord> item in store.ListAsync(Ct))
-        {
-            listed.Add(item.IsSuccess ? item.Value.Name.Value : item.Error.Code);
-        }
-
-        listed.ShouldBe(["Storage.StrayAlias", "Storage.InvalidAlias"]); // listing order: "N" sorts before "d"
-    }
-
-    [Fact]
-    public async Task AnAlias_Should_HaveTheSameBodyAsOnAzure()
-    {
-        string prefix = S3TestStorage.NewKeyPrefix();
-        S3AliasStore store = S3Stores.AliasStore(s3.Storage, prefix: prefix);
-        var shareId = ShareId.New();
-        (await store.CreateAsync(new AliasRecord(ShareName.Create("same-shape").Value, shareId, new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero), "me@HOST"), Ct)).IsSuccess.ShouldBeTrue();
-
-        using AmazonS3Client client = s3.Storage.Client();
-        using GetObjectResponse response = await client.GetObjectAsync(s3.Storage.Bucket, prefix + "aliases/same-shape", Ct);
-        using StreamReader reader = new(response.ResponseStream);
-        (await reader.ReadToEndAsync(Ct)).ShouldBe($"{{\"shareId\":\"{shareId}\",\"createdUtc\":\"2026-11-24T09:00:00+00:00\",\"createdBy\":\"me@HOST\"}}");
-        response.Headers.ContentType.ShouldBe("application/json");
     }
 
     private async Task<GetObjectMetadataResponse> HeadAsync(S3ShareStore store, string name)

@@ -141,13 +141,22 @@ public sealed class PullCliTests : IDisposable
     [Theory]
     [InlineData("--latest", "docs")]
     [InlineData("--host", "web01")]
-    [InlineData("nope")]
     [InlineData("docs/readme.md", "config/../docs/readme.md")]
-    public async Task UsageErrors_Should_ExitTwo(params string[] arguments)
+    public async Task UsageErrors_Should_ExitTwo_BeforeAnyStorageCall(params string[] arguments)
+    {
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_collector.Path, ["pull", _name, .. arguments]);
+
+        result.ExitCode.ShouldBe(2, result.ToString());
+        result.StdOut.ShouldBeEmpty();
+        Directory.EnumerateFileSystemEntries(_collector.Path).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task APathTheShareDoesntHave_Should_ExitTwo_AndWriteNothing()
     {
         await CreateShareAsync();
 
-        CliResult result = await RunAsync(_collector, ["pull", _name, .. arguments]);
+        CliResult result = await RunAsync(_collector, "pull", _name, "nope");
 
         result.ExitCode.ShouldBe(2, result.ToString());
         result.StdOut.ShouldBeEmpty();

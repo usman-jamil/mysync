@@ -48,12 +48,10 @@ public static class ShareErrors
         "Shares.UnsupportedFormat",
         $"This share uses manifest format {formatVersion}, which is newer than this mysync supports. Upgrade mysync.");
 
-    /// <summary>A new share needs a name (<c>--name</c>); the suggestion comes from the folder's name.</summary>
-    public static Error NameRequired(ShareName? suggestion) => Error.Validation(
+    /// <summary><c>init</c> without <c>--name</c> in a folder whose name makes no share name (<see cref="ShareName.SuggestFrom"/> gave none).</summary>
+    public static Error NameRequired() => Error.Validation(
         "Shares.NameRequired",
-        suggestion is null
-            ? "This folder's name doesn't make a share name. Give one: mysync init --name <name>"
-            : $"A new share needs a name: mysync init --name {suggestion.Value}");
+        "This folder's name doesn't make a share name. Give one: mysync init --name <name>");
 
     // Never echoes the input, like InvalidId.
     public static Error InvalidName(string reason) => Error.Validation(

@@ -17,7 +17,7 @@ namespace MySync.EndToEndTests;
 
 /// <summary>
 /// The full DI graph, wired the way the CLI wires it. Two-machine sync against real storage is in
-/// <see cref="AzureSyncTests"/>.
+/// <see cref="SyncTests"/>, once per provider.
 /// </summary>
 public class CompositionTests
 {
@@ -50,15 +50,15 @@ public class CompositionTests
     {
         using ServiceProvider provider = BuildServices(new Dictionary<string, string?>
         {
-            [AzureStorageOptions.ConnectionStringVariable] = "UseDevelopmentStorage=true",
+            [AzureStorageOptions.ConnectionStringVariable] = "DefaultEndpointsProtocol=https;AccountName=teamstore;AccountKey=c2VjcmV0LWtleS1mb3ItdGVzdHM=;EndpointSuffix=core.windows.net",
             [AzureStorageOptions.ContainerVariable] = "team-share",
         }).BuildServiceProvider();
 
         AzureStorageOptions options = provider.GetRequiredService<IOptions<AzureStorageOptions>>().Value;
 
-        options.ConnectionString.ShouldBe("UseDevelopmentStorage=true");
+        options.ConnectionString.ShouldBe("DefaultEndpointsProtocol=https;AccountName=teamstore;AccountKey=c2VjcmV0LWtleS1mb3ItdGVzdHM=;EndpointSuffix=core.windows.net");
         options.Container.ShouldBe("team-share");
-        options.ToString().ShouldNotContain("UseDevelopmentStorage");
+        options.ToString().ShouldNotContain("c2VjcmV0LWtleS1mb3ItdGVzdHM");
     }
 
     [Fact]

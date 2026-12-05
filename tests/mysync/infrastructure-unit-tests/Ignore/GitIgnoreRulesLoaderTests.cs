@@ -102,15 +102,8 @@ public sealed class GitIgnoreRulesLoaderTests : IDisposable
     }
 
     [Fact]
-    public void Union_Should_IgnoreWhenAnyMatcherDoes()
-    {
-        UnionIgnoreMatcher union = new([new GitIgnoreMatcher(["*.log"]), new GitIgnoreMatcher(["bin/"])]);
-
-        union.IsIgnored(P("a.log"), isDirectory: false).ShouldBeTrue();
-        union.IsIgnored(P("bin"), isDirectory: true).ShouldBeTrue();
-        union.IsIgnored(P("a.txt"), isDirectory: false).ShouldBeFalse();
+    public void AnEmptyUnion_Should_IgnoreNothing() => // neither file: built-ins only (BothFiles… covers a real union)
         new UnionIgnoreMatcher([]).IsIgnored(P("a.log"), isDirectory: false).ShouldBeFalse();
-    }
 
     public void Dispose() => _folder.Dispose();
 }

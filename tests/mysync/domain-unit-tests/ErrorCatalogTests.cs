@@ -65,7 +65,7 @@ public class ErrorCatalogTests
     public void UsageErrors_Should_BeValidationErrors_SoTheyExitWithTwo()
     {
         ShareErrors.InvalidId().Type.ShouldBe(ErrorType.Validation);
-        ShareErrors.NameRequired(null).Type.ShouldBe(ErrorType.Validation);
+        ShareErrors.NameRequired().Type.ShouldBe(ErrorType.Validation);
         ShareErrors.InvalidName("x").Type.ShouldBe(ErrorType.Validation);
         ShareErrors.InvalidReference().Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Diffing.DiffErrors.PathNotFound("a.txt").Type.ShouldBe(ErrorType.Validation);
@@ -92,9 +92,6 @@ public class ErrorCatalogTests
         MySync.Domain.Sync.Pull.PullErrors.HostNeedsLatest().Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Sync.Push.PushErrors.InvalidPattern("--exclude", "!a", "negated").Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Sync.Push.PushErrors.InvalidSize("0").Type.ShouldBe(ErrorType.Validation);
-        MySync.Domain.Sync.Push.PushErrors.InvalidSince("2x").Code.ShouldBe("Push.InvalidSince");
-        MySync.Domain.Sync.Push.PushErrors.InvalidPattern("--exclude", "!a", "negated").Code.ShouldBe("Push.InvalidPattern");
-        MySync.Domain.Sync.Push.PushErrors.InvalidSize("0").Code.ShouldBe("Push.InvalidSize");
         ConfigurationErrors.WrongRegion("team-shares", "us-east-1", "eu-west-1").Type.ShouldBe(ErrorType.Validation);
         ConfigurationErrors.BucketNotFound("MYSYNC_S3_BUCKET", "team-shares", "us-east-1").Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Publishing.PublishErrors.NotPublic("team-publish", "https://team-publish.s3.eu-west-1.amazonaws.com").Type.ShouldBe(ErrorType.Validation);

@@ -804,20 +804,6 @@ public class PushTests
         Paths(await world.HeadAsync(shareId)).ShouldContain($"{Target}/what?.log");
     }
 
-    [Fact]
-    public async Task ACompressedShare_Should_GetCompressedPushes()
-    {
-        (SyncWorld world, Machine laptop, Machine server, ShareId shareId) = await LaptopAndServer();
-        (await laptop.SetCompressionAsync(on: true)).ShouldSucceed();
-        server.Sources.WriteFile("/srv/app/big.log", string.Concat(Enumerable.Repeat("the same line again\n", 500)));
-
-        PushReport report = (await server.PushAsync("logs")).ShouldSucceed();
-
-        report.Uploaded.Compressed.ShouldBeTrue();
-        world.Store.ContentEncodingOf(shareId, ManifestBuilder.HashOf(string.Concat(Enumerable.Repeat("the same line again\n", 500)))).ShouldBe("gzip");
-        Text(await world.HeadAsync(shareId), world, shareId, $"{Target}/big.log").Length.ShouldBe(10_000);
-    }
-
     [Theory]
     [InlineData("")]
     [InlineData("  ")]

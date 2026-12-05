@@ -40,7 +40,7 @@ public sealed class AzureStaticWebsitePublishTargetTests(AzureStorageFixture azu
     private static readonly byte[] LogText = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 2000).Select(i => $"2026-11-22 line {i} of a log\n")));
 
     [Fact]
-    public async Task AGzipFile_Should_BePublishedAsStored_WithContentEncoding_ByPutAndByServerSideCopy()
+    public async Task AGzipObject_Should_BeCopiedServerSide_AsStored_WithContentEncoding()
     {
         string connection = PublishConnection();
         AzureStaticWebsitePublishTarget target = Target(connection);
@@ -48,13 +48,7 @@ public sealed class AzureStaticWebsitePublishTargetTests(AzureStorageFixture azu
         byte[] gzip = GzipBytes(LogText);
         PublishedBlob headers = new("text/plain; charset=utf-8", "inline", PublishedBlob.Immutable, "gzip");
 
-        // Streamed through this machine:
-        using (MemoryStream content = new(gzip))
-        {
-            (await target.PutAsync(prefix + "files/put.log", content, headers, onlyIfAbsent: false, Ct)).IsSuccess.ShouldBeTrue();
-        }
-
-        // Copied server-side from a share's gzip object:
+        // Copied server-side from a share's gzip object (a put of gzip bytes: ARealStaticWebsite… below):
         AzureBlobShareStore source = AzureStores.Create(azure.ConnectionString);
         (await source.EnsureReadyForNewShareAsync(Ct)).IsSuccess.ShouldBeTrue();
         var shareId = ShareId.New();
@@ -68,13 +62,10 @@ public sealed class AzureStaticWebsitePublishTargetTests(AzureStorageFixture azu
         target.CanCopy(url).ShouldBeTrue();
         (await target.CopyAsync(url, gzip.LongLength, prefix + "files/copy.log", headers, Ct)).IsSuccess.ShouldBeTrue();
 
-        foreach (string name in new[] { "files/put.log", "files/copy.log" })
-        {
-            BlobClient blob = Web().GetBlobClient(prefix + name);
-            BlobProperties properties = (await blob.GetPropertiesAsync(cancellationToken: Ct)).Value;
-            properties.ContentEncoding.ShouldBe("gzip", name);
-            (await blob.DownloadContentAsync(Ct)).Value.Content.ToArray().ShouldBe(gzip, name);
-        }
+        BlobClient blob = Web().GetBlobClient(prefix + "files/copy.log");
+        BlobProperties properties = (await blob.GetPropertiesAsync(cancellationToken: Ct)).Value;
+        properties.ContentEncoding.ShouldBe("gzip");
+        (await blob.DownloadContentAsync(Ct)).Value.Content.ToArray().ShouldBe(gzip);
 
         (await target.DeletePrefixAsync(prefix, Ct)).IsSuccess.ShouldBeTrue();
     }
@@ -254,8 +245,7 @@ public sealed class AzureStaticWebsitePublishTargetTests(AzureStorageFixture azu
 
     [Theory]
     [InlineData(0, false)]
-    [InlineData(11, false)]
-    [InlineData(3 * 1024 * 1024 + 5, false)]
+    [InlineData(11, false)] // Put Blob From URL; any size below its 5000 MiB limit takes the same call
     [InlineData(11, true)]
     [InlineData(3 * 1024 * 1024 + 5, true)] // several 1 MiB blocks
     public async Task Copy_Should_CopyAnObjectFromThePrivateStore_ServerSide_WithItsHeaders(int size, bool blocks)

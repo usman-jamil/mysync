@@ -22,9 +22,6 @@ public sealed class InMemoryAliasStore : IAliasStore
     /// <summary>Runs before each create is checked: lets a test claim the name as "another machine" first.</summary>
     public Func<ShareName, Task>? BeforeCreate { get; set; }
 
-    /// <summary>Runs before each create; return an error to make it fail.</summary>
-    public Func<ShareName, Error?>? FailCreate { get; set; }
-
     /// <summary>Runs after <see cref="FindByShareAsync"/> has listed, before its caller reads each name again.</summary>
     public Action<IReadOnlyList<AliasRecord>>? AfterFindByShare { get; set; }
 
@@ -53,11 +50,6 @@ public sealed class InMemoryAliasStore : IAliasStore
         if (BeforeCreate is { } hook)
         {
             await hook(alias.Name);
-        }
-
-        if (FailCreate?.Invoke(alias.Name) is { } failure)
-        {
-            return Result.Failure<string>(failure);
         }
 
         string name = ShareLayout.Alias(alias.Name);

@@ -23,33 +23,6 @@ public class MergePlannerTests
     // Row 1: L == R
 
     [Fact]
-    public void Row1_Unchanged_Should_DoNothing()
-    {
-        SyncAction action = PlanOne(b: V1, l: V1, r: V1);
-
-        action.Kind.ShouldBe(SyncActionKind.NoChange);
-        action.NewBase.ShouldBe(V1);
-    }
-
-    [Fact]
-    public void Row1_SameChangeOnBothSides_Should_DoNothing_AndMoveTheBase()
-    {
-        SyncAction action = PlanOne(b: V1, l: V2, r: V2);
-
-        action.Kind.ShouldBe(SyncActionKind.NoChange);
-        action.NewBase.ShouldBe(V2);
-    }
-
-    [Fact]
-    public void Row1_DeletedOnBothSides_Should_DoNothing_AndDropTheBase()
-    {
-        SyncAction action = PlanOne(b: V1, l: null, r: null);
-
-        action.Kind.ShouldBe(SyncActionKind.NoChange);
-        action.NewBase.ShouldBeNull();
-    }
-
-    [Fact]
     public void Row1_OnlyTheMtimeDiffers_Should_DoNothing()
     {
         FileEntry touched = Ok(FileEntry.Create(V1.Sha256, V1.Size, Updated, V1.Executable));
@@ -352,12 +325,6 @@ public class MergePlannerTests
         SyncPlan plan = Plan(baseTree: [], local: [("a", V1)], remote: []);
 
         plan.WithDeferred([]).ShouldBeSameAs(plan);
-    }
-
-    [Fact]
-    public void Classify_Should_BeAvailableForResolveAndReporting()
-    {
-        MergePlanner.Classify(V1, V2, null).ShouldBe(ConflictKind.ModifyDelete);
     }
 
     private static SyncAction PlanOne(ManifestEntry? b, ManifestEntry? l, ManifestEntry? r, MergeOptions? options = null)

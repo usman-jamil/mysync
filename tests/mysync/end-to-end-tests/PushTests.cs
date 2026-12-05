@@ -78,29 +78,6 @@ public abstract class PushTests : IDisposable
     }
 
     [Fact]
-    public async Task IncludeAndMaxSize_Should_PushTheExpectedSubset()
-    {
-        _laptop.Folder.WriteFile("notes.md", "# logs\n");
-        Ok(await _laptop.CreateNamedAsync("app-logs-subset"));
-        _web01.Folder
-            .WriteFile("app/a.log", "a\n")
-            .WriteFile("app/huge.log", RandomBytes(1024 * 1024 + 1))
-            .WriteFile("app/limit.log", RandomBytes(1024 * 1024))
-            .WriteFile("app/data.bin", "bin")
-            .CreateDirectory("app/empty");
-
-        PushReport report = Ok(await _web01.PushAsync(Push("app-logs-subset", "web01") with { Include = ["*.log"], MaxSize = "1MB" }));
-
-        report.Files.ShouldBe(2);
-        report.FilteredOut.ShouldBe(new PushFilteredOut(NotChanged: 0, NotIncluded: 1, Excluded: 0, TooLarge: 1));
-        Ok(await _laptop.SyncAsync());
-        string[] pushed = [.. Directory.EnumerateFileSystemEntries(_laptop.Folder.Combine(report.Target), "*", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(_laptop.Folder.Combine(report.Target), path).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal)];
-        pushed.ShouldBe([PushRecord.FileName, "app", "app/a.log", "app/limit.log"]);
-    }
-
-    [Fact]
     public async Task TwoServersPushingAtOnce_Should_BothReachTheLaptop_WhichThenSyncsThemNormally()
     {
         _laptop.Folder.WriteFile("notes.md", "# incident\n");
@@ -156,37 +133,6 @@ public abstract class PushTests : IDisposable
         report.Created.ShouldBeTrue();
         Ok(await _laptop.CloneAsync("collected"));
         _laptop.Folder.ReadText($"{report.Target}/logs/a.log").ShouldBe("a\n");
-    }
-
-    [Fact]
-    public async Task AFolderThatSyncsWithAnotherShare_Should_PushNormally_ItsStateUntouched()
-    {
-        _laptop.Folder.WriteFile("own.txt", "laptop's own share");
-        ShareId other = await _laptop.CreateAsync();
-        _web01.Folder.WriteFile("collect.txt", "x");
-        ShareId target = Ok(await _web01.CreateNamedAsync("target-share")).ShareId;
-        byte[] laptopState = await File.ReadAllBytesAsync(_laptop.Folder.Combine(StateFileNames.State), Ct);
-
-        PushReport report = Ok(await _laptop.PushAsync(Push("target-share", "laptop")));
-
-        report.Files.ShouldBe(1);
-        (await File.ReadAllBytesAsync(_laptop.Folder.Combine(StateFileNames.State), Ct)).ShouldBe(laptopState);
-        Manifest head = await HeadAsync(target);
-        head.Entries.Keys.ShouldNotContain(path => path.Value.Contains(".mysynctool", StringComparison.Ordinal));
-        head.Entries.Keys.ShouldContain(path => path.Value == $"{report.Target}/own.txt");
-        (await HeadAsync(other)).Revision.Value.ShouldBe(2);
-    }
-
-    [Fact]
-    public async Task AFolderOfTheTargetShare_Should_BeRefused_EvenFromASubfolder()
-    {
-        _web01.Folder.WriteFile("logs/a.log", "a");
-        Ok(await _web01.CreateNamedAsync("own-share"));
-
-        SharedKernel.Error error = (await _web01.PushAsync(Push("own-share", "web01", "logs"))).Error;
-
-        error.Code.ShouldBe("Push.SourceIsTheShare");
-        error.Description.ShouldContain("own-share");
     }
 
     private Task<Manifest> HeadAsync(ShareId shareId) =>

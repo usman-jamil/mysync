@@ -76,33 +76,6 @@ public sealed class CloneCliTests : IDisposable
     }
 
     [Fact]
-    public async Task CloneIntoTheCurrentFolder_Should_GiveNoCdHint()
-    {
-        await CreateShareAsync();
-
-        CliResult cloned = await RunAsync(_server.Path, "clone", _name, ".");
-
-        cloned.ExitCode.ShouldBe(0, cloned.ToString());
-        cloned.StdOut.ShouldContain("into .");
-        cloned.StdOut.ShouldNotContain("Next:");
-        _server.Exists(StateFileNames.State).ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task ASecondClone_IntoTheNowFullFolder_Should_BeRefused_WithExitFour()
-    {
-        await CreateShareAsync();
-        (await RunAsync(_server.Path, "clone", _name)).ExitCode.ShouldBe(0);
-
-        CliResult again = await RunAsync(_server.Path, "clone", _name);
-
-        // Its .mysynctool makes it a share; the "inside a share" check sees that first.
-        again.ExitCode.ShouldBe(4, again.ToString());
-        again.StdErr.ShouldContain(_name);
-        again.StdErr.ShouldContain("already syncs with share");
-    }
-
-    [Fact]
     public async Task ANonEmptyFolder_Should_BeRefused_WithExitFour_AndLeftAlone()
     {
         await CreateShareAsync();
@@ -150,21 +123,9 @@ public sealed class CloneCliTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncJson_Should_NotGainTheCloneFields()
-    {
-        await CreateShareAsync();
-
-        CliResult synced = await RunAsync(_laptop.Path, "sync", "--json");
-
-        using var json = JsonDocument.Parse(synced.StdOut);
-        json.RootElement.TryGetProperty("folder", out _).ShouldBeFalse();
-        json.RootElement.TryGetProperty("createdFolder", out _).ShouldBeFalse();
-    }
-
-    [Fact]
     public async Task NoShare_Should_ExitTwo()
     {
-        CliResult result = await RunAsync(_server.Path, "clone");
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_server.Path, "clone");
 
         result.ExitCode.ShouldBe(2, result.ToString());
         result.StdErr.ShouldContain("mysync clone <name|shareId> [<folder>]");
@@ -205,18 +166,6 @@ public sealed class CloneCliTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncWithAShare_Should_BeRefused_PointingAtClone()
-    {
-        await CreateShareAsync();
-
-        CliResult refused = await RunAsync(_server.Path, "sync", _name);
-
-        refused.ExitCode.ShouldBe(2, refused.ToString());
-        refused.StdErr.ShouldContain($"mysync clone {_name}");
-        _server.Exists(StateFileNames.State).ShouldBeFalse();
-    }
-
-    [Fact]
     public async Task Force_Should_CloneIntoAFolderWithFiles_MergingThem()
     {
         string shareId = await CreateShareAsync();
@@ -229,6 +178,9 @@ public sealed class CloneCliTests : IDisposable
         refused.StdErr.ShouldContain("--force");
         cloned.ExitCode.ShouldBe(0, cloned.ToString());
         cloned.StdOut.ShouldContain($"Cloned share {_name} ({shareId})");
+        cloned.StdOut.ShouldContain("into .");
+        cloned.StdOut.ShouldNotContain("Next:"); // the current folder: no cd hint
+        _server.Exists(StateFileNames.State).ShouldBeTrue();
         _server.ReadText("config/app.yml").ShouldBe("port: 80\n");
         _server.ReadText("mine.txt").ShouldBe("mine\n");
         (await RunAsync(_laptop.Path, "sync")).ExitCode.ShouldBe(0);

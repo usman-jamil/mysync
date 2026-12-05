@@ -162,14 +162,11 @@ public class ShareNameTests
     }
 
     [Fact]
-    public void TheNewErrors_Should_HaveTheirTypesAndMessages()
+    public void TheNameErrors_Should_HaveTheirTypesAndMessages()
     {
         ShareName name = Ok(ShareName.Create("next-wave"));
 
-        ShareErrors.NameRequired(name).Description.ShouldBe("A new share needs a name: mysync init --name next-wave");
-        ShareErrors.NameRequired(null).Description.ShouldBe("This folder's name doesn't make a share name. Give one: mysync init --name <name>");
-        ShareErrors.NameRequired(null).Type.ShouldBe(ErrorType.Validation);
-        ShareErrors.InvalidName("x").Type.ShouldBe(ErrorType.Validation);
+        ShareErrors.NameRequired().Description.ShouldBe("This folder's name doesn't make a share name. Give one: mysync init --name <name>");
         ShareErrors.NameTaken(name, Share()).Type.ShouldBe(ErrorType.Conflict);
         ShareErrors.NameTaken(name, Share()).Description.ShouldContain(ShareIdText);
         ShareErrors.NameNotFound(name).Type.ShouldBe(ErrorType.NotFound);

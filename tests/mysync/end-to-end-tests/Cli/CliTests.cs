@@ -38,11 +38,7 @@ public sealed class CliTests : IDisposable
     [InlineData("snyc")]
     [InlineData("sync", "--no-such-option")]
     [InlineData("sync", "--parallel", "0")]
-    [InlineData("sync", "Not A Share!")]
-    [InlineData("sync", "next-wave", "--name", "other-name")]
-    [InlineData("sync", "--name", "Bad Name!")]
     [InlineData("init", "--name", "Bad Name!")]
-    [InlineData("tui", "--name", "next-wave")]
     [InlineData("rename")]
     [InlineData("compression", "maybe")]
     [InlineData("info", "{" + "0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10" + "}")]
@@ -126,6 +122,8 @@ public sealed class CliTests : IDisposable
         {
             json.RootElement.GetProperty("command").GetString().ShouldBe("sync");
             json.RootElement.GetProperty("uploaded").GetProperty("files").GetInt32().ShouldBe(1);
+            json.RootElement.TryGetProperty("folder", out _).ShouldBeFalse(); // clone's fields only
+            json.RootElement.TryGetProperty("createdFolder", out _).ShouldBeFalse();
         }
 
         synced.StdErr.ShouldBeEmpty();
@@ -178,35 +176,6 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public async Task FolderPreconditions_Should_ExitFour()
-    {
-        string shareId = await CreateAndCloneAsync(("a.txt", "a"));
-        TempShareFolder notEmpty = new();
-        try
-        {
-            notEmpty.WriteFile("mine.txt", "mine");
-
-            CliResult intoNonEmpty = await RunAsync(notEmpty, "clone", shareId, ".");
-            CliResult intoAShare = await RunAsync(_b, "clone", shareId, ".");
-            CliResult initInAShare = await RunAsync(_b, "init", "--name", "cli-" + Guid.NewGuid().ToString("N")[..12]);
-            CliResult syncNotAShare = await RunAsync(notEmpty, "sync");
-
-            intoNonEmpty.ExitCode.ShouldBe(4, intoNonEmpty.ToString());
-            intoNonEmpty.StdErr.ShouldContain("--force");
-            intoAShare.ExitCode.ShouldBe(4, intoAShare.ToString());
-            initInAShare.ExitCode.ShouldBe(4, initInAShare.ToString());
-            syncNotAShare.ExitCode.ShouldBe(4, syncNotAShare.ToString());
-            syncNotAShare.StdErr.ShouldContain("mysync init");
-            syncNotAShare.StdErr.ShouldContain("mysync clone <name>");
-            notEmpty.Exists(StateFileNames.State).ShouldBeFalse();
-        }
-        finally
-        {
-            notEmpty.Dispose();
-        }
-    }
-
-    [Fact]
     public async Task CloningAShareThatDoesNotExist_Should_ExitEight()
     {
         CliResult result = await RunAsync(_b, "clone", Guid.NewGuid().ToString(), ".");
@@ -232,7 +201,6 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
-    [InlineData("MYSYNC_PROVIDER", "s3-someday")]
     [InlineData("MYSYNC_PARALLELISM", "lots")]
     [InlineData("MYSYNC_PARALLELISM", "65")]
     [InlineData("MYSYNC_CONTAINER", "Not_Valid")]
@@ -352,6 +320,7 @@ public sealed class CliTests : IDisposable
     [InlineData("sync", "next-wave")]
     [InlineData("sync", "--name", "next-wave")]
     [InlineData("sync", "--compress")]
+    [InlineData("tui", "--name", "next-wave")]
     [InlineData("tui", "--compress")]
     public async Task TheOldWaysToCreateOrClone_Should_ExitTwo_SayingWhatReplacedThem(params string[] arguments)
     {
@@ -370,6 +339,7 @@ public sealed class CliTests : IDisposable
 
         CliResult status = await RunAsync(_b, "status");
         CliResult conflicts = await RunAsync(_b, "conflicts", "--json");
+        CliResult conflictsText = await RunAsync(_b, "conflicts");
         CliResult info = await RunAsync(_b, "info", "--json");
 
         status.ExitCode.ShouldBe(3, status.ToString());
@@ -378,6 +348,8 @@ public sealed class CliTests : IDisposable
         conflicts.ExitCode.ShouldBe(0, conflicts.ToString());
         using var listed = JsonDocument.Parse(conflicts.StdOut);
         listed.RootElement.GetProperty("conflicts").EnumerateArray().Single().GetProperty("path").GetString().ShouldBe("report.txt");
+        conflictsText.StdOut.ShouldContain("See what differs:  mysync diff");
+        conflictsText.StdOut.ShouldContain("  mysync diff report.txt");
         info.ExitCode.ShouldBe(0, info.ToString());
         using var described = JsonDocument.Parse(info.StdOut);
         described.RootElement.GetProperty("openConflicts").GetInt32().ShouldBe(1);
@@ -421,7 +393,6 @@ public sealed class CliTests : IDisposable
     [InlineData("resolve", "report.txt")]                                // no --keep
     [InlineData("resolve", "--keep", "both", "report.txt")]
     [InlineData("resolve", "--keep", "local")]                           // no path, no --all
-    [InlineData("resolve", "notes.txt", "--keep", "local")]              // not in conflict
     [InlineData("gc", "--keep-revisions", "0")]
     [InlineData("gc", "--grace-hours", "0")]
     [InlineData("diff", "--print", "remote")]                                 // no path
@@ -431,8 +402,18 @@ public sealed class CliTests : IDisposable
     [InlineData("diff", "report.txt", "--print", "local", "--json")]
     [InlineData("diff", "report.txt", "--print", "theirs")]
     [InlineData("diff", "--context", "1001")]
-    [InlineData("diff", "no-such.txt")]
-    public async Task BadResolveGcAndDiffArguments_Should_ExitTwo(params string[] arguments)
+    public async Task BadResolveGcAndDiffArguments_Should_ExitTwo_BeforeAnyStorageCall(params string[] arguments)
+    {
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_b.Path, arguments);
+
+        result.ExitCode.ShouldBe(2, result.ToString());
+        result.StdErr.ShouldNotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("resolve", "notes.txt", "--keep", "local")]              // not in conflict
+    [InlineData("diff", "no-such.txt")]                                  // neither here nor in the share
+    public async Task ResolveAndDiff_OfAPathTheyCantUse_Should_ExitTwo(params string[] arguments)
     {
         await ConflictOnBAsync();
 
@@ -457,16 +438,22 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
+    [InlineData("sync")]
     [InlineData("status")]
     [InlineData("info")]
     [InlineData("conflicts")]
     [InlineData("gc")]
-    public async Task ShareCommands_Should_ExitFour_InAFolderThatIsNotAShare(string command)
+    public async Task ShareCommands_Should_ExitFour_InAFolderThatIsNotAShare_SayingToInitOrClone(string command)
     {
-        CliResult result = await RunAsync(_a, command);
+        _a.WriteFile("mine.txt", "mine");
+
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_a.Path, command);
 
         result.ExitCode.ShouldBe(4, result.ToString());
         result.StdErr.ShouldContain("not a share");
+        result.StdErr.ShouldContain("mysync init");
+        result.StdErr.ShouldContain("mysync clone <name>");
+        _a.Exists(StateFileNames.State).ShouldBeFalse();
     }
 
     [Fact]
@@ -656,17 +643,6 @@ public sealed class CliTests : IDisposable
         result.StdOut.ShouldContain("+[red]boom[/] \u001b[31mred\u001b[0m\n"); // byte-exact patch line, not interpreted
         result.StdOut.Split('\u001b').Length.ShouldBe(3); // the file's two ESC bytes, no styling of ours
         result.StdOut.ShouldNotContain("Keep yours"); // not a conflict: no resolve footer
-    }
-
-    [Fact]
-    public async Task Conflicts_Should_ListADiffCommandPerPath()
-    {
-        await ConflictOnBAsync();
-
-        CliResult result = await RunAsync(_b, "conflicts");
-
-        result.StdOut.ShouldContain("See what differs:  mysync diff");
-        result.StdOut.ShouldContain("  mysync diff report.txt");
     }
 
     private byte[] _lastBytes = [];

@@ -30,10 +30,8 @@ public sealed class PushCliTests : IDisposable
     }
 
     [Theory]
-    [InlineData("push", "{name}", "app", "config.yml", "--host", "web01")] // options after the paths
-    [InlineData("push", "--host", "web01", "{name}", "app", "config.yml")] // before the share
-    [InlineData("push", "{name}", "--host", "web01", "app", "config.yml")] // in between
-    public async Task Push_Should_PrintTheSummary_WhereverItsOptionsGo(params string[] arguments)
+    [InlineData("push", "--host", "web01", "{name}", "app", "config.yml")] // options before the share (other orders: RepeatedExcludes…)
+    public async Task Push_Should_PrintTheSummary(params string[] arguments)
     {
         await CreateShareAsync();
         _server.WriteFile("app/error.log", "e\n").WriteFile("app/sub/b.log", "b\n").WriteFile("config.yml", "c\n").WriteFile("other.txt", "not pushed");
@@ -133,12 +131,11 @@ public sealed class PushCliTests : IDisposable
     [InlineData("push", "0b6f3c1e-8f0a-4c43-9d3e-5a1f2b7c9e10", "--create")]
     [InlineData("push", "{name}", "--parallel", "0")]
     [InlineData("push", "{name}", "--host", " ")]
-    public async Task UsageErrors_Should_ExitTwo(params string[] arguments)
+    public async Task UsageErrors_Should_ExitTwo_BeforeAnyStorageCall(params string[] arguments)
     {
-        await CreateShareAsync();
         _server.WriteFile("a.log", "a\n");
 
-        CliResult result = await RunAsync(_server, [.. arguments.Select(argument => argument.Replace("{name}", _name, StringComparison.Ordinal))]);
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_server.Path, [.. arguments.Select(argument => argument.Replace("{name}", _name, StringComparison.Ordinal))]);
 
         result.ExitCode.ShouldBe(2, result.ToString());
         result.StdErr.ShouldNotBeEmpty();
@@ -245,12 +242,11 @@ public sealed class PushCliTests : IDisposable
     [InlineData("--exclude", "", "--exclude '' can't be used: it is empty.")]
     [InlineData("--max-size", "0", "--max-size '0' isn't a size")]
     [InlineData("--max-size", "1XB", "--max-size '1XB' isn't a size")]
-    public async Task InvalidFilterValues_Should_ExitTwo_SayingWhatToUse(string option, string value, string message)
+    public async Task InvalidFilterValues_Should_ExitTwo_SayingWhatToUse_BeforeAnyStorageCall(string option, string value, string message)
     {
-        await CreateShareAsync();
         _server.WriteFile("a.log", "a");
 
-        CliResult result = await RunAsync(_server, "push", _name, option, value);
+        CliResult result = await CliProcess.RunWithoutStorageAsync(_server.Path, "push", _name, option, value);
 
         result.ExitCode.ShouldBe(2, result.ToString());
         result.StdErr.ShouldContain(message);

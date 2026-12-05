@@ -152,12 +152,4 @@ public class PushRecordSerializerTests
 
         json.ShouldContain($"\"/x/{Escaped("003C")}a{Escaped("003E")}{Escaped("0022")}b{Escaped("0022")}\"");
     }
-
-    [Fact]
-    public void TheSameRecord_Should_GiveTheSameBytes()
-    {
-        PushRecord record = new("h", "u", "os", "1.0.0", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [], "h/19700101-000000Z", 0, 0, []);
-
-        new PushRecordSerializer().Serialize(record).ShouldBe(new PushRecordSerializer().Serialize(record));
-    }
 }

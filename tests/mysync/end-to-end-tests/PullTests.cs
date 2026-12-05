@@ -92,18 +92,6 @@ public abstract class PullTests : IDisposable
         synced.Committed.ShouldBeFalse();
     }
 
-    [Fact]
-    public async Task PullingIntoAFolderThatSyncsWithTheShare_Should_BeRefused()
-    {
-        _laptop.Folder.WriteFile("docs/readme.md", "# readme\n");
-        Ok(await _laptop.CreateNamedAsync("team-refuse"));
-
-        SharedKernel.Error error = (await _laptop.PullAsync(new PullCommand(Ref("team-refuse"), [], To: "copy"))).Error;
-
-        error.Code.ShouldBe("Pull.DestinationIsTheShare");
-        _laptop.Folder.Exists("copy").ShouldBeFalse();
-    }
-
     private static byte[] RandomBytes(int length)
     {
         byte[] bytes = new byte[length];

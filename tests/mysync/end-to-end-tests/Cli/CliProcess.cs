@@ -30,6 +30,18 @@ internal static class CliProcess
     /// <summary>A published binary runs (see <see cref="BinaryVariable"/>), not <c>dotnet mysync.dll</c>.</summary>
     public static bool IsPublishedBinary => Environment.GetEnvironmentVariable(BinaryVariable) is { Length: > 0 };
 
+    /// <summary>
+    /// A run whose Azure settings are valid but point at a closed local port: for usage errors that
+    /// must be reported before any storage call. Needs no test storage, sends nothing off the machine,
+    /// and a command that did reach storage would fail with another exit code.
+    /// </summary>
+    public static Task<CliResult> RunWithoutStorageAsync(string workingDirectory, params string[] arguments) =>
+        RunAsync(workingDirectory, new Dictionary<string, string?>
+        {
+            ["AZURE_STORAGE_CONNECTION_STRING"] = "DefaultEndpointsProtocol=http;AccountName=nostorage;AccountKey=c2VjcmV0LWtleS1mb3ItdGVzdHM=;BlobEndpoint=http://127.0.0.1:9/nostorage",
+            ["MYSYNC_CONTAINER"] = "mysync",
+        }, arguments);
+
     public static async Task<CliResult> RunAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
         (await RunForBytesAsync(workingDirectory, environment, arguments)).Result;
 

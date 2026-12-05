@@ -190,8 +190,6 @@ internal sealed class Machine
     public Task<Result<ShareInfoResponse>> InfoAsync(string shareOrName) =>
         Query<GetShareInfoQuery, ShareInfoResponse>(new GetShareInfoQuery(ShareReference.Parse(shareOrName).Value));
 
-    public Task<Result<SyncReport>> CloneAsync(CloneShareCommand command) => Send<CloneShareCommand, SyncReport>(command);
-
     public Task<Result<SyncReport>> SyncAsync(RunSyncCommand? command = null) => Send<RunSyncCommand, SyncReport>(command ?? new RunSyncCommand());
 
     public Task<Result<SyncReport>> StatusAsync() => Query<GetSyncPlanQuery, SyncReport>(new GetSyncPlanQuery());

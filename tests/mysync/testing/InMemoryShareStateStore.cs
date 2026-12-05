@@ -11,8 +11,6 @@ public sealed class InMemoryShareStateStore : IShareStateStore
 
     public Error? LoadError { get; set; }
 
-    public Error? SaveError { get; set; }
-
     public int Saves { get; private set; }
 
     public Task<Result<ShareState?>> LoadAsync(CancellationToken cancellationToken) =>
@@ -20,11 +18,6 @@ public sealed class InMemoryShareStateStore : IShareStateStore
 
     public Task<Result> SaveAsync(ShareState state, CancellationToken cancellationToken)
     {
-        if (SaveError is { } error)
-        {
-            return Task.FromResult(Result.Failure(error));
-        }
-
         State = state;
         Saves++;
         return Task.FromResult(Result.Success());

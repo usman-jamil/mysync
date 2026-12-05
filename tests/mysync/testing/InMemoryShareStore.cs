@@ -94,7 +94,7 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
     /// <summary>Makes every history write fail (history is best-effort).</summary>
     public bool FailHistoryWrites { get; set; }
 
-    /// <summary>True once <see cref="EnsureReadyForNewShareAsync"/> has run (the create flow must call it).</summary>
+    /// <summary>True once <see cref="EnsureReadyForNewShareAsync"/> has run (init must call it).</summary>
     public bool IsReady { get; private set; }
 
     /// <summary>Objects actually stored by <see cref="UploadObjectAsync"/> (not ones that were already there).</summary>

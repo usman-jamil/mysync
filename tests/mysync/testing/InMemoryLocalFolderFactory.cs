@@ -17,9 +17,6 @@ public sealed class InMemoryLocalFolderFactory(IDateTimeProvider? clock = null) 
     /// <summary>Makes a destination folder for a full path; replace to simulate Windows or a case-insensitive disk.</summary>
     public Func<string, InMemoryLocalFolder>? Create { get; set; }
 
-    /// <summary>Every destination opened, in order.</summary>
-    public List<string> Opened { get; } = [];
-
     /// <summary>The folder at <paramref name="fullPath"/> (made if it wasn't yet), for setting up and checking a test.</summary>
     public InMemoryLocalFolder Folder(string fullPath)
     {
@@ -41,11 +38,6 @@ public sealed class InMemoryLocalFolderFactory(IDateTimeProvider? clock = null) 
         if (!string.IsNullOrEmpty(path))
         {
             full = path.StartsWith('/') ? path.TrimEnd('/') : $"{CurrentDirectory}/{path.TrimEnd('/')}";
-        }
-
-        lock (_folders)
-        {
-            Opened.Add(full);
         }
 
         return Folder(full);

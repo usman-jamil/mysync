@@ -63,7 +63,6 @@ public class DeletedManifestTests
         Manifest.Restore(2, Share(), Rev(5), Created, Updated, "a", []).Error.Code.ShouldBe("Shares.InvalidManifest");
         Manifest.Restore(1, Share(), Rev(5), Created, Updated, "a", [], deletion).Error.Code.ShouldBe("Shares.InvalidManifest");
         Manifest.Restore(2, Share(), Rev(5), Created, Updated, "a", [Entry("left-behind.txt", File())], deletion).Error.Code.ShouldBe("Shares.InvalidManifest");
-        Manifest.Restore(4, Share(), Rev(5), Created, Updated, "a", []).Error.ShouldBe(ShareErrors.UnsupportedFormat(4));
     }
 
     [Fact]

@@ -22,7 +22,7 @@ public class LayerTests
 
     [Fact]
     public void Application_Should_NotDependOnOuterLayersOrPresentationPackages() =>
-        ShouldNotDependOn(ApplicationAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage);
+        ShouldNotDependOn(ApplicationAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "System.Console");
 
     [Fact]
     public void TheTerminalInterface_Should_DependOnlyOnTheApplicationAndInward() =>
@@ -37,17 +37,6 @@ public class LayerTests
         {
             library.GetReferencedAssemblies().Select(reference => reference.Name).ShouldNotContain(TuiAssembly.GetName().Name, library.GetName().Name);
         }
-    }
-
-    [Fact]
-    public void TheApplication_Should_ReferenceNothingTerminalRelated()
-    {
-        TestResult result = Types.InAssembly(ApplicationAssembly)
-            .ShouldNot()
-            .HaveDependencyOnAny("System.Console", TuiNamespace, SpectreConsolePackage)
-            .GetResult();
-
-        result.IsSuccessful.ShouldBeTrue(Describe(result));
     }
 
     [Fact]
@@ -111,10 +100,6 @@ public class LayerTests
     [Fact]
     public void TheSiteAssets_Should_DependOnlyOnTheApplication() =>
         ShouldNotDependOn(SiteAssetsAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, CliNamespace, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage);
-
-    [Fact]
-    public void Cli_Should_NotReferenceAzureOrAwsDirectly() =>
-        ShouldNotDependOn(CliAssembly, AzurePackages, AwsPackages);
 
     [Fact]
     public void Handlers_Should_BeInternalAndSealed()

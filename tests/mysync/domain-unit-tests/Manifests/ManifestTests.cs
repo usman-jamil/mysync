@@ -116,6 +116,7 @@ public class ManifestTests
 
         error.ShouldBe(ShareErrors.UnsupportedFormat(Manifest.MaxReadableFormatVersion + 1));
         error.Description.ShouldContain("Upgrade mysync");
+        Manifest.MaxReadableFormatVersion.ShouldBe(3); // format 3: compression; raising it is a deliberate format change
     }
 
     [Theory]

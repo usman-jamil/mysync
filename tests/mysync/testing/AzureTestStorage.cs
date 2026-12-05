@@ -38,8 +38,6 @@ public sealed class AzureTestStorage
         TestStorage.Variable(PublishConnectionStringVariable),
         TestStorage.Variable(PublishBaseUrlVariable)?.TrimEnd('/'));
 
-    public bool IsConfigured => _connectionString is not null;
-
     public bool HasPublishing => _publishConnectionString is not null && _publishBaseUrl is not null;
 
     /// <summary>The share account's connection string; skips (or fails) the test when none is configured.</summary>

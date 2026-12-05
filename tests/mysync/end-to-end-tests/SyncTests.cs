@@ -183,14 +183,6 @@ public abstract class SyncTests : IDisposable
         _b.Folder.ReadText("secret/report.txt").ShouldBe("sensitive");
     }
 
-    [Fact]
-    public async Task CloningAShareThatDoesNotExist_Should_FailWithNotFound()
-    {
-        var missing = ShareId.New();
-
-        (await _b.CloneAsync(missing)).Error.ShouldBe(ShareErrors.NotFound(missing));
-    }
-
     public void Dispose()
     {
         _a.Dispose();

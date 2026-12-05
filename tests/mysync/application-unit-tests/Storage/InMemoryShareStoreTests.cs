@@ -14,7 +14,7 @@ public class InMemoryShareStoreTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task IsReady_Should_RecordThatTheCreateFlowPreparedTheStore()
+    public async Task IsReady_Should_RecordThatInitPreparedTheStore()
     {
         InMemoryShareStore store = new();
         store.IsReady.ShouldBeFalse();

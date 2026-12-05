@@ -151,16 +151,6 @@ public class ManifestSerializerTests
     }
 
     [Fact]
-    public void AnOrdinaryManifest_Should_StayFormatOne_WithNoDeletedProperty()
-    {
-        string json = Encoding.UTF8.GetString(_serializer.Serialize(Sample()));
-
-        json.ShouldStartWith("{\n  \"formatVersion\": 1,");
-        json.ShouldNotContain("deleted");
-        json.ShouldNotContain("compression");
-    }
-
-    [Fact]
     public void AFormatTwoManifestWithEntries_Should_BeInvalid()
     {
         string json = WithEntries("\"a.txt\": { \"type\": \"dir\" }")

@@ -13,8 +13,6 @@ public sealed class RecordingConflictLog : IConflictLog
 
     public IReadOnlyList<string> Lines => [.. _lines];
 
-    public Error? FailWith { get; set; }
-
     public Task<Result> RecordDetectedAsync(Conflict conflict, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(conflict);
@@ -39,11 +37,6 @@ public sealed class RecordingConflictLog : IConflictLog
 
     private Task<Result> Record(string line)
     {
-        if (FailWith is { } error)
-        {
-            return Task.FromResult(Result.Failure(error));
-        }
-
         _lines.Enqueue(line);
         return Task.FromResult(Result.Success());
     }

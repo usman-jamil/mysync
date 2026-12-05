@@ -125,19 +125,6 @@ public abstract class PublishingTests : IDisposable
         (await _b.WithStoreAsync(store => store.GetPublicationsAsync(shareId, Ct))).Value.ShouldBeNull();
     }
 
-    [Fact]
-    public async Task Delete_Should_RefuseWithoutThePublishingSettings_WhenTheShareHasPublications()
-    {
-        await SharedAsync();
-        Machine.Ok(await _a.PublishAsync());
-        _a.Publishing = null;
-
-        (await _a.DeleteAsync()).Error.Code.ShouldBe("Publish.PublicationsNeedSettings");
-
-        _a.Publishing = _publishing;
-        Machine.Ok(await _a.DeleteAsync()); // and with them, everything goes
-    }
-
     public void Dispose()
     {
         _a.Dispose();

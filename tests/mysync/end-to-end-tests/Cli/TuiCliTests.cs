@@ -9,8 +9,8 @@ namespace MySync.EndToEndTests.Cli;
 
 /// <summary>
 /// <c>mysync tui</c>'s start-up checks as a process (CLAUDE.md §10d): no terminal, a window too
-/// small, no name in a new folder, a taken name, a second instance. The ones past the terminal
-/// check run inside a pseudo-terminal (<c>script</c>, Linux and macOS).
+/// small, a folder that isn't a share, a second instance. The ones past the terminal check run
+/// inside a pseudo-terminal (<c>script</c>, Linux and macOS).
 /// </summary>
 public sealed class TuiCliTests : IDisposable
 {

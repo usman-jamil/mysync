@@ -528,16 +528,6 @@ public sealed class DiskCloneTests : IDisposable
         File.Exists(Path.Combine(cloned.Folder, StateFileNames.State)).ShouldBeTrue();
     }
 
-    [Fact]
-    public async Task SyncWithAShare_InAnEmptyFolder_Should_StillCloneThere()
-    {
-        await CreateShareAsync();
-
-        Ok(await Send<CloneShareCommand, SyncReport>(_work, new CloneShareCommand(ByName)));
-
-        _work.ReadText("z.txt").ShouldBe("last");
-    }
-
     /// <summary>
     /// On the last download (z.txt, with one transfer at a time), a folder where the state file's
     /// temporary copy goes: everything is downloaded, then writing <c>.mysynctool</c> fails.

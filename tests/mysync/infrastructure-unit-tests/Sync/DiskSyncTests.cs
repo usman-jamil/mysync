@@ -37,7 +37,7 @@ public sealed class DiskSyncTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task CreateThenClone_Should_ReproduceTheFolder_WithExecBitsMtimesEmptyDirsAndNfcNames()
+    public async Task InitSyncThenClone_Should_ReproduceTheFolder_WithExecBitsMtimesEmptyDirsAndNfcNames()
     {
         _a.WriteFile("docs/readme.md", "# hi", OldMtime)
             .WriteFile("scripts/deploy.sh", "#!/bin/sh\necho hi\n", OldMtime, executable: true)

@@ -30,9 +30,6 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
     /// <summary>Files whose open fails as locked.</summary>
     public HashSet<string> Locked { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Folders that can't be listed.</summary>
-    public HashSet<string> UnreadableFolders { get; } = new(StringComparer.Ordinal);
-
     /// <summary>Runs before every open, with the path and how many times it was opened before: grow, shrink or remove a file here.</summary>
     public Action<string, int>? BeforeOpen { get; set; }
 
@@ -255,11 +252,6 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
     // Callers hold _gate. Null: the folder can't be listed.
     private int? Walk(string folder, SharePath? relative, List<SourceFile> files, List<SharePath> empty, List<SkippedLocalPath> skipped)
     {
-        if (UnreadableFolders.Contains(folder))
-        {
-            return null;
-        }
-
         int taking = 0;
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach ((string path, Node node) in _nodes.Where(pair => Parent(pair.Key) == folder && pair.Key != "/").ToList())

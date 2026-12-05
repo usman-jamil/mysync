@@ -167,17 +167,12 @@ public class PullSelectionTests
     }
 
     [Fact]
-    public void Latest_WithOneHost_Should_TakeOnlyThatHost()
-    {
-        Locals(PullSelection.Latest(Share, ["web02"], "app-logs").Value).ShouldBe(["web02/20261123-004630Z-2/a.log"]);
-    }
-
-    [Fact]
     public void Latest_WithHosts_Should_MatchThemIgnoringCase()
     {
         PullSelection selection = PullSelection.Latest(Share, ["WEB01", "db01"], "app-logs").Value;
 
         selection.Roots.Select(root => root.SharePath).ShouldBe(["db01/20261123-003015Z", "web01/20261123-004512Z"]);
+        Locals(PullSelection.Latest(Share, ["web02"], "app-logs").Value).ShouldBe(["web02/20261123-004630Z-2/a.log"]); // one host: only its files
     }
 
     [Fact]
@@ -221,14 +216,5 @@ public class PullSelectionTests
     public void AnEmptyShare_Should_SelectNothing()
     {
         PullSelection.Select(new Dictionary<SharePath, ManifestEntry>(), []).Value.IsEmpty.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void PushFolderNames_Should_GiveTheirNumber()
-    {
-        PushTarget.TryParseFolderName("20261123-004512Z", out _, out int first).ShouldBeTrue();
-        PushTarget.TryParseFolderName("20261123-004512Z-12", out _, out int twelfth).ShouldBeTrue();
-
-        (first, twelfth).ShouldBe((1, 12));
     }
 }

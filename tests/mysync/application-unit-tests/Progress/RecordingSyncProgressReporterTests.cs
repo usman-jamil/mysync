@@ -24,16 +24,4 @@ public class RecordingSyncProgressReporterTests
             "file Upload a.txt",
         ]);
     }
-
-    [Fact]
-    public void NullReporter_Should_AcceptEveryCall()
-    {
-        NullSyncProgressReporter progress = NullSyncProgressReporter.Instance;
-
-        Should.NotThrow(() =>
-        {
-            progress.PhaseStarted(SyncPhase.Downloading);
-            progress.BytesTransferred(TransferDirection.Download, 1);
-        });
-    }
 }

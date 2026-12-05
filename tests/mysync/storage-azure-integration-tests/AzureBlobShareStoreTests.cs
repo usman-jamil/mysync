@@ -86,7 +86,7 @@ public class AzureBlobShareStoreTests(AzureStorageFixture azure)
     }
 
     [Fact]
-    public async Task Objects_Should_CarryTheirHashAndSize_AsOctetStream()
+    public async Task ARawObject_Should_CarryItsHashAndSize_AsOctetStream_WithNoEncodingNorStoredSize()
     {
         AzureBlobShareStore store = await ReadyStoreAsync();
         var shareId = ShareId.New();
@@ -98,6 +98,8 @@ public class AzureBlobShareStoreTests(AzureStorageFixture azure)
         properties.ContentType.ShouldBe("application/octet-stream");
         properties.Metadata["sha256"].ShouldBe(hash.Value);
         properties.Metadata["size"].ShouldBe("5");
+        properties.ContentEncoding.ShouldBeNull();
+        properties.Metadata.ContainsKey("storedsize").ShouldBeFalse();
     }
 
     [Fact]
@@ -130,20 +132,6 @@ public class AzureBlobShareStoreTests(AzureStorageFixture azure)
         using MemoryStream body = new();
         await download.Value.Content.CopyToAsync(body, Ct);
         body.ToArray().ShouldBe(compressed.ToArray());
-    }
-
-    [Fact]
-    public async Task ARawObject_Should_HaveNoContentEncoding_NorStoredSize()
-    {
-        AzureBlobShareStore store = await ReadyStoreAsync();
-        var shareId = ShareId.New();
-        ContentHash hash = ManifestBuilder.HashOf("hello");
-
-        await store.UploadObjectAsync(shareId, hash, ObjectUpload.Raw(new MemoryStream("hello"u8.ToArray()), 5), Ct);
-
-        BlobProperties properties = (await ObjectBlob(store, shareId, hash).GetPropertiesAsync(cancellationToken: Ct)).Value;
-        properties.ContentEncoding.ShouldBeNull();
-        properties.Metadata.ContainsKey("storedsize").ShouldBeFalse();
     }
 
     [Fact]
@@ -302,14 +290,14 @@ public class AzureBlobShareStoreTests(AzureStorageFixture azure)
     {
         RecordingLogger logger = new();
         AzureBlobShareStore store = AzureStores.Create(
-            "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:1/devstoreaccount1;",
+            "DefaultEndpointsProtocol=http;AccountName=nostorage;AccountKey=c2VjcmV0LWtleS1mb3ItdGVzdHM=;BlobEndpoint=http://127.0.0.1:1/nostorage;",
             settings: AzureStores.TestSettings with { MaxRetries = 0 },
             logger: logger);
 
         Result<ManifestSnapshot?> read = await store.GetManifestAsync(ShareId.New(), Ct).WaitAsync(TimeSpan.FromSeconds(60), Ct);
 
         read.Error.ShouldBe(StorageErrors.Unreachable);
-        logger.Lines.ShouldAllBe(line => !line.Contains("Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq", StringComparison.Ordinal));
+        logger.Lines.ShouldAllBe(line => !line.Contains("c2VjcmV0LWtleS1mb3ItdGVzdHM", StringComparison.Ordinal));
     }
 
     private async Task<AzureBlobShareStore> ReadyStoreAsync()

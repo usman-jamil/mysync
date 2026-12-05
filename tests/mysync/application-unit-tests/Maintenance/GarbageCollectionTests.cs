@@ -147,8 +147,8 @@ public class GarbageCollectionTests
         error.ShouldBeOfType<ValidationError>().Errors.Single().Code.ShouldBe(code);
     }
 
-    // Revision 1: doc = v1; 2: doc = v2; 3: doc = v3. stable.txt never changes.
-    private static async Task<(SyncWorld World, Machine A, ShareId ShareId)> ThreeRevisions() // after init's empty revision 1: v1, v2, v3 are revisions 2, 3, 4
+    // After init's empty revision 1, doc.txt is v1, v2, v3 at revisions 2, 3, 4; stable.txt never changes.
+    private static async Task<(SyncWorld World, Machine A, ShareId ShareId)> ThreeRevisions()
     {
         (SyncWorld world, Machine a, _, ShareId shareId) = await TwoMachines(("doc.txt", "v1"), ("stable.txt", "stable"));
         a.Folder.WriteFile("doc.txt", "v2");

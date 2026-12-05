@@ -190,8 +190,6 @@ public sealed class InMemoryPublishTarget(InMemoryShareStore source, string acco
 
         return FailOn?.Invoke(name);
     }
-
-    public static Error MissingSettings => ConfigurationErrors.Missing(PublishErrors.PublishConnectionStringVariable);
 }
 
 /// <summary>A published blob: its bytes and the headers it's served with.</summary>

@@ -73,6 +73,7 @@ public sealed class S3CliTests(StorageFixture storage) : IDisposable
         CliResult result = await CliProcess.RunAsync(_a.Path, new Dictionary<string, string?> { ["MYSYNC_PROVIDER"] = "gcs" }, "status");
 
         result.ExitCode.ShouldBe(2, result.ToString());
+        result.StdErr.ShouldContain("MYSYNC_PROVIDER");
         result.StdErr.ShouldContain("Supported: azure-blob, s3");
     }
 

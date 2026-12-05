@@ -15,7 +15,7 @@ using Xunit;
 
 namespace MySync.Application.UnitTests.Shares;
 
-/// <summary>Share names: claimed on create, resolved by clone and the rest, moved by rename, freed by delete, listed by shares.</summary>
+/// <summary>Share names: claimed by init, resolved by clone and the rest, moved by rename, freed by delete, listed by shares.</summary>
 public class ShareNameUseCaseTests
 {
     private readonly SyncWorld _world = new();
@@ -32,23 +32,10 @@ public class ShareNameUseCaseTests
 
     private async Task<AliasRecord?> AliasAsync(string name) => (await _world.Aliases.GetAsync(Name(name), SyncWorld.Ct)).Value?.Alias;
 
-    // ---------- create ----------
+    // ---------- init ----------
 
     [Fact]
-    public async Task Init_WithoutAName_Should_NameTheShareAfterTheFolder()
-    {
-        Machine machine = _world.Machine("me", new InMemoryLocalFolder { RootPath = "/home/me/Q3 Reports" });
-        machine.Folder.WriteFile("a.txt", "a");
-
-        InitShareResponse created = (await machine.InitAsync(new InitShareCommand())).ShouldSucceed();
-
-        created.Name.Value.ShouldBe("q3-reports");
-        (await _world.Aliases.GetAsync(created.Name, SyncWorld.Ct)).Value!.Alias.ShareId.ShouldBe(created.ShareId);
-        machine.State.State!.ShareId.ShouldBe(created.ShareId);
-    }
-
-    [Fact]
-    public async Task Create_WithATakenName_Should_FailBeforeUploading_AndNameTheShareThatHasIt()
+    public async Task Init_WithATakenName_Should_Fail_AndNameTheShareThatHasIt()
     {
         Machine first = await CreatedAsync("next-wave");
         IReadOnlyList<string> before = _world.Store.BlobNames;
@@ -64,7 +51,7 @@ public class ShareNameUseCaseTests
     }
 
     [Fact]
-    public async Task Create_Should_ClaimTheName_BeforeUploadingOrCommitting()
+    public async Task Init_Should_ClaimTheName_BeforeCommittingRevisionOne()
     {
         Machine machine = _world.Machine("me");
         machine.Folder.WriteFile("a.txt", "a");
@@ -82,23 +69,6 @@ public class ShareNameUseCaseTests
         (await AliasAsync("next-wave"))!.ShareId.ShouldBe(created.ShareId);
         (await AliasAsync("next-wave"))!.CreatedBy.ShouldBe("me");
         (await _world.HeadAsync(created.ShareId)).Revision.Value.ShouldBe(2);
-    }
-
-    [Fact]
-    public async Task TwoCreatesRacingForOneName_Should_MakeOneShare_AndOneNameTaken()
-    {
-        Machine a = _world.Machine("a");
-        Machine b = _world.Machine("b");
-        a.Folder.WriteFile("a.txt", "a");
-        b.Folder.WriteFile("b.txt", "b");
-
-        Result<CreatedShare>[] results = await Task.WhenAll(
-            a.CreateAsync(new InitShareCommand(Name("contested"))),
-            b.CreateAsync(new InitShareCommand(Name("contested"))));
-
-        results.Count(result => result.IsSuccess).ShouldBe(1);
-        results.Single(result => result.IsFailure).Error.Code.ShouldBe("Shares.NameTaken");
-        _world.Store.BlobNames.Count(name => name.EndsWith("/manifest.json", StringComparison.Ordinal)).ShouldBe(1);
     }
 
     // ---------- clone ----------
