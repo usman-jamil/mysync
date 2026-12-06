@@ -57,16 +57,21 @@ public class LayoutTests
     }
 
     [Fact]
-    public void KeyHints_Should_BeDroppedFromTheRight_ButHelpAlwaysFits()
+    public void KeyHints_Should_BeDroppedFromTheRight_ButQuitAndHelpAlwaysFit()
     {
         string wide = Screens.Render(MainScreen(140, 30)).ToText().Split('\n')[29];
+        string hundred = Screens.Render(MainScreen(100, 30)).ToText().Split('\n')[29];
         string narrow = Screens.Render(MainScreen(80, 24)).ToText().Split('\n')[23];
 
+        wide.ShouldContain("n  Notes");
         wide.ShouldContain("q  Quit");
         wide.ShouldContain("?  Help");
+        hundred.ShouldNotContain("f  Filter"); // the rightmost hint goes first
+        hundred.ShouldContain("q  Quit");
         narrow.ShouldContain("r  Rescan");
+        narrow.ShouldNotContain("c  Conflicts");
+        narrow.ShouldContain("q  Quit");
         narrow.ShouldContain("?  Help");
-        narrow.ShouldNotContain("q  Quit");
     }
 
     [Fact]

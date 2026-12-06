@@ -21,7 +21,7 @@
   │                                                                          │
  1│  Esc  Close                                                              │p
 ──└──────────────────────────────────────────────────────────────────────────┘──
-   r  Rescan    s  Sync 6 changes    p  Push    P  Publish    ?  Help
+   r  Rescan    s  Sync 6 changes    p  Push    P  Publish    q  Quit    ?  Help
 --- styles (foreground | background; upper case is bold) ---
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................

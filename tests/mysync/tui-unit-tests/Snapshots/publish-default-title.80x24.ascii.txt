@@ -21,7 +21,7 @@
 
 
 --------------------------------------------------------------------------------
-   n  Publish    Enter  Link    u  Unpublish    r  Reload    ?  Help
+   n  Publish    Enter  Link    u  Unpublish    Esc  Back    ?  Help
 --- styles (foreground | background; upper case is bold) ---
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd | ................................................................................

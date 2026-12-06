@@ -123,19 +123,23 @@ public static partial class Screens
     private static void RightAligned(Frame frame, int y, string text, Style style) =>
         frame.Put(Math.Max(0, frame.Width - 1 - Rendering.Text.Width(text)), y, text, style);
 
-    /// <summary>The bottom key bar: key caps and labels, dropped from the right when they don't fit; <c>?</c> always stays.</summary>
+    /// <summary>
+    /// The bottom key bar: key caps and labels. When they don't fit, hints are dropped from the right, except
+    /// the ways out (<c>q</c>, <c>Esc</c>), which stay with <c>?</c>.
+    /// </summary>
     private static void KeyBar(Frame frame, TuiState state, IReadOnlyList<(string Key, string Label)> keys)
     {
         int y = state.Height - 1;
         Rule(frame, state, y - 1);
         (string Key, string Label) help = ("?", "Help");
         static int Width((string Key, string Label) hint) => Rendering.Text.Width(hint.Key) + 2 + 1 + Rendering.Text.Width(hint.Label) + 3;
+        static bool Kept((string Key, string Label) hint) => hint.Key is "q" or "Esc";
 
         List<(string Key, string Label)> shown = [.. keys];
         // The last hint needs no gap after it.
-        while (shown.Count > 0 && 2 + shown.Sum(Width) + Width(help) - 3 > state.Width)
+        while (2 + shown.Sum(Width) + Width(help) - 3 > state.Width && shown.FindLastIndex(hint => !Kept(hint)) is var last and >= 0)
         {
-            shown.RemoveAt(shown.Count - 1);
+            shown.RemoveAt(last);
         }
 
         shown.Add(help);
