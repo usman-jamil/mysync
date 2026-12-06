@@ -114,7 +114,8 @@ build if one points the wrong way. In short:
 1. Fork, and branch from `main`.
 2. Keep the pull request to one change. Small ones are easier to review and land faster.
 3. Run the build and the tests above. If your change affects commands, options, exit codes or
-   configuration, update `README.md` and `CLAUDE.md` in the same pull request.
+   configuration, update the user guide (`README.md` and its page in `docs/`) and `CLAUDE.md` in
+   the same pull request.
 4. Write commit messages that say **what changed and why**, in plain sentences, with a short first line.
 5. Open the pull request with a description of the change and how you tested it. CI must pass.
 
