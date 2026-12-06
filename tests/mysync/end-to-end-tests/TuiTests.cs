@@ -92,7 +92,8 @@ public abstract class TuiTests : IDisposable
             .Type("tui-e2e-logs")
             .Press(KeyCode.Tab).Press(' ')
             .Press(KeyCode.Enter)
-            .WaitFor("Pushed 2 files")
+            .WaitFor("Created tui-e2e-logs and pushed 2 files") // "create" was ticked: the share is this push's
+            .WaitFor("get them with: mysync pull tui-e2e-logs")
             .Press('q');
 
         await using ServiceProvider provider = _server.BuildProvider();
