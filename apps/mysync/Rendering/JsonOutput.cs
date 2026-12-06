@@ -154,6 +154,8 @@ internal static partial class JsonOutput
                     : null,
                 new PushFilteredOutJson(
                     report.FilteredOut.Total, report.FilteredOut.NotChanged, report.FilteredOut.NotIncluded, report.FilteredOut.Excluded, report.FilteredOut.TooLarge),
+                report.HandOff?.PullCommand,
+                report.HandOff?.DeleteCommand,
                 exitCode),
             Context.PushJson);
         return exitCode;
@@ -729,6 +731,8 @@ internal sealed record InitJson(
     int ExitCode);
 
 /// <param name="ShareId"><c>null</c> only for a dry run of <c>--create</c>.</param>
+/// <param name="PullCommand">What fetches the pushed files on another machine (<c>PushHandOff</c>); <c>null</c> when nothing was pushed, or the folder can't be written for every shell.</param>
+/// <param name="DeleteCommand">What removes the share afterwards: only when this push created it.</param>
 internal sealed record PushJson(
     string Command,
     string? ShareId,
@@ -749,6 +753,8 @@ internal sealed record PushJson(
     string Compression,
     PushFiltersJson? Filters,
     PushFilteredOutJson FilteredOut,
+    string? PullCommand,
+    string? DeleteCommand,
     int ExitCode);
 
 /// <param name="UpdatedSince">The resolved cutoff (UTC, to the second), or <c>null</c>.</param>

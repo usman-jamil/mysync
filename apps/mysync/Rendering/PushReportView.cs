@@ -48,6 +48,7 @@ internal static class PushReportView
                 }
             }
 
+            RenderHandOff(report, share, "Would be fetched with", "Would then be removed with");
             return;
         }
 
@@ -59,8 +60,37 @@ internal static class PushReportView
         AnsiConsole.MarkupLine($"  {ConsoleOutput.Label("folder: ")} {ConsoleOutput.Value(report.Target)}/");
         RenderFilters(report);
         AnsiConsole.MarkupLine($"  {ConsoleOutput.Label("revision")} {report.Revision}");
-        AnsiConsole.MarkupLine(
-            $"Get them with:  {ConsoleOutput.Value($"mysync clone {share}")}      {ConsoleOutput.Muted("(or mysync sync, in a folder already cloned from it)")}");
+        RenderHandOff(report, share, "Get them with", "Then remove it");
+    }
+
+    /// <summary>
+    /// The commands to paste on the machine that fetches the files (<see cref="PushHandOff"/>), labels
+    /// aligned. A folder no shell can take literally gets no command: the folder line above says it.
+    /// </summary>
+    private static void RenderHandOff(PushReport report, string share, string fetch, string remove)
+    {
+        if (report.HandOff is not { } handOff)
+        {
+            return;
+        }
+
+        if (handOff.PullCommand is null)
+        {
+            AnsiConsole.MarkupLine($"{fetch} {ConsoleOutput.Value($"mysync pull {share}")} and the folder above.");
+            return;
+        }
+
+        List<(string Label, string Command)> lines = [(fetch + ":", handOff.PullCommand)];
+        if (handOff.DeleteCommand is { } delete)
+        {
+            lines.Add((remove + ":", delete));
+        }
+
+        int width = lines.Max(line => line.Label.Length);
+        foreach ((string label, string command) in lines)
+        {
+            AnsiConsole.MarkupLine($"{label.PadRight(width)}  {ConsoleOutput.Value(command)}");
+        }
     }
 
     private static void RenderSkipped(IReadOnlyCollection<SkippedPath> skipped)

@@ -42,7 +42,11 @@ public sealed class PushCliTests : IDisposable
         pushed.StdOut.ShouldContain($"Pushed 3 files (6 B; 3 uploaded, 0 already stored) to {_name}");
         pushed.StdOut.ShouldContain("folder:  web01/");
         pushed.StdOut.ShouldContain("revision 3");
-        pushed.StdOut.ShouldContain($"Get them with:  mysync clone {_name}");
+        string target = Target(pushed.StdOut);
+        pushed.StdOut.ShouldContain($"{Environment.NewLine}Get them with:  mysync pull {_name} {target}{Environment.NewLine}");
+        pushed.StdOut.ShouldNotContain("Then remove it");
+        pushed.StdOut.ShouldNotContain("mysync clone");
+        pushed.StdOut.ShouldNotContain("mysync sync");
         pushed.StdOut.ShouldNotContain("\u001b");
         pushed.StdErr.ShouldNotContain("\u001b");
         File.Exists(Path.Combine(_server.Path, StateFileNames.State)).ShouldBeFalse();
@@ -82,6 +86,8 @@ public sealed class PushCliTests : IDisposable
         root.GetProperty("commitAttempts").GetInt32().ShouldBe(1);
         root.GetProperty("skipped").GetArrayLength().ShouldBe(0);
         root.GetProperty("ignoredByShare").GetInt32().ShouldBe(0);
+        root.GetProperty("pullCommand").GetString().ShouldBe($"mysync pull {_name} {root.GetProperty("target").GetString()}"); // the -2 folder, when there is one
+        root.GetProperty("deleteCommand").ValueKind.ShouldBe(JsonValueKind.Null);
         root.GetProperty("exitCode").GetInt32().ShouldBe(0);
     }
 
@@ -97,6 +103,9 @@ public sealed class PushCliTests : IDisposable
         dryRun.ExitCode.ShouldBe(0, dryRun.ToString());
         dryRun.StdOut.ShouldContain($"Would push 1 file (2 B) to {_name}, folder web01/");
         dryRun.StdOut.ShouldContain("— nothing was changed.");
+        dryRun.StdOut.ShouldContain($"Would be fetched with:  mysync pull {_name} web01/");
+        dryRun.StdOut.ShouldNotContain("Would then be removed with");
+        dryRun.StdOut.ShouldNotContain("Get them with");
         using var described = JsonDocument.Parse(info.StdOut);
         described.RootElement.GetProperty("remoteRevision").GetInt64().ShouldBe(2);
     }
@@ -110,6 +119,62 @@ public sealed class PushCliTests : IDisposable
 
         created.ExitCode.ShouldBe(0, created.ToString());
         created.StdOut.ShouldContain($"Created share {_name} and pushed 1 file");
+        created.StdOut.ShouldContain(
+            $"{Environment.NewLine}Get them with:   mysync pull {_name}{Environment.NewLine}Then remove it:  mysync delete {_name} --yes{Environment.NewLine}");
+        created.StdOut.ShouldNotContain("mysync clone");
+    }
+
+    [Fact]
+    public async Task CreateOnAShareThatExists_Should_PrintOnlyThePullLine_ForItsFolder()
+    {
+        await CreateShareAsync();
+        _server.WriteFile("a.log", "a\n");
+
+        CliResult pushed = await RunAsync(_server, "push", _name, "--create", "--host", "web01");
+        CliResult json = await RunAsync(_server, "push", _name, "--create", "--host", "web01", "--json");
+
+        pushed.ExitCode.ShouldBe(0, pushed.ToString());
+        pushed.StdOut.ShouldContain($"Get them with:  mysync pull {_name} {Target(pushed.StdOut)}");
+        pushed.StdOut.ShouldNotContain("delete");
+        using var document = JsonDocument.Parse(json.StdOut);
+        document.RootElement.GetProperty("created").GetBoolean().ShouldBeFalse();
+        document.RootElement.GetProperty("pullCommand").GetString().ShouldBe($"mysync pull {_name} {document.RootElement.GetProperty("target").GetString()}");
+        document.RootElement.GetProperty("deleteCommand").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task DryRunOfCreate_Should_SayHowItWouldBeFetchedAndRemoved_AndJsonCarriesBoth()
+    {
+        _server.WriteFile("a.log", "a\n");
+
+        CliResult dryRun = await RunAsync(_server, "push", _name, "--create", "-n");
+        CliResult json = await RunAsync(_server, "push", _name, "--create", "-n", "--json");
+
+        dryRun.ExitCode.ShouldBe(0, dryRun.ToString());
+        dryRun.StdOut.ShouldContain(
+            $"{Environment.NewLine}Would be fetched with:       mysync pull {_name}{Environment.NewLine}Would then be removed with:  mysync delete {_name} --yes{Environment.NewLine}");
+        using var document = JsonDocument.Parse(json.StdOut);
+        document.RootElement.GetProperty("pullCommand").GetString().ShouldBe($"mysync pull {_name}");
+        document.RootElement.GetProperty("deleteCommand").GetString().ShouldBe($"mysync delete {_name} --yes");
+        (await RunAsync(_server, "push", _name)).ExitCode.ShouldBe(8); // nothing was created
+    }
+
+    [Fact]
+    public async Task AHostWithASpace_Should_BeQuoted_AndOneNoShellTakesLiterally_GetsNoCommand()
+    {
+        await CreateShareAsync();
+        _server.WriteFile("a.log", "a\n");
+
+        CliResult spaced = await RunAsync(_server, "push", _name, "--host", "build server");
+        CliResult dollar = await RunAsync(_server, "push", _name, "--host", "cost$", "--json");
+        CliResult dollarPlain = await RunAsync(_server, "push", _name, "--host", "cost$");
+
+        spaced.ExitCode.ShouldBe(0, spaced.ToString());
+        spaced.StdOut.ShouldContain($"Get them with:  mysync pull {_name} \"{Target(spaced.StdOut)}\"");
+        using var document = JsonDocument.Parse(dollar.StdOut);
+        document.RootElement.GetProperty("target").GetString()!.ShouldStartWith("cost$/");
+        document.RootElement.GetProperty("pullCommand").ValueKind.ShouldBe(JsonValueKind.Null);
+        dollarPlain.StdOut.ShouldContain($"Get them with mysync pull {_name} and the folder above.");
     }
 
     [Fact]
@@ -121,6 +186,11 @@ public sealed class PushCliTests : IDisposable
 
         result.ExitCode.ShouldBe(0, result.ToString());
         result.StdOut.ShouldContain("Nothing to push.");
+        result.StdOut.ShouldNotContain("mysync pull");
+        CliResult json = await RunAsync(_server, "push", _name, "--json");
+        using var document = JsonDocument.Parse(json.StdOut);
+        document.RootElement.GetProperty("pullCommand").ValueKind.ShouldBe(JsonValueKind.Null);
+        document.RootElement.GetProperty("deleteCommand").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Theory]
@@ -441,6 +511,11 @@ public sealed class PushCliTests : IDisposable
         document.RootElement.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()).ShouldBe(
             [$"Compression is a setting of the share. Turn it off with: mysync compression off --share {_name}"]);
     }
+
+    /// <summary>The push folder, from the plain output's <c>folder:</c> line.</summary>
+    private static string Target(string output) =>
+        output.Split(Environment.NewLine).Single(line => line.TrimStart().StartsWith("folder:", StringComparison.Ordinal))
+            .Trim()["folder:".Length..].Trim().TrimEnd('/');
 
     public void Dispose()
     {

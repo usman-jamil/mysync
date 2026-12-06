@@ -770,12 +770,20 @@ public static partial class TuiUpdate
         return next;
     }
 
+    /// <summary>
+    /// The banner says what went where and how to fetch it (<see cref="PushHandOff"/>); the activity
+    /// list keeps the commands, one a line, to copy after the banner has moved on.
+    /// </summary>
     private static TuiState Pushed(TuiState state, SessionJob job, PushReport report)
     {
         string share = report.ShareName?.Value ?? job.PushShare ?? "the share";
+        string pushed = report.Created
+            ? $"Created {share} and pushed {Count(report.Files, "file")} ({Text.Bytes(report.Bytes)})"
+            : $"Pushed {Count(report.Files, "file")} ({Text.Bytes(report.Bytes)}) to {share}";
+        string fetch = report.HandOff?.PullCommand is { } pull ? $"get them with: {pull}" : $"into {report.Target}/";
         string text = report.NothingToPush
             ? $"Nothing to push from {job.PushPath}."
-            : $"{state.Options.Symbols.Done} Pushed {Count(report.Files, "file")} ({Text.Bytes(report.Bytes)}) to {share}, into {report.Target}/";
+            : $"{state.Options.Symbols.Done} {pushed} · {fetch}";
         TuiState next = state with { Banner = new Banner(text, report.Skipped.IsEmpty ? Role.Ok : Role.Here) };
         next = Note(next, $"Push: {job.PushPath} to {share}, {Count(report.Files, "file")} into {report.Target}/.", Role.Ok);
         foreach (SkippedPath skip in report.Skipped.Take(20))
@@ -786,6 +794,19 @@ public static partial class TuiUpdate
         foreach (string warning in report.Warnings)
         {
             next = Note(next, warning, Role.Conflict);
+        }
+
+        // Last, so they head the activity list (newest first): the fetch, then the removal.
+        if (report.HandOff is { } handOff)
+        {
+            if (handOff.DeleteCommand is { } delete)
+            {
+                next = Note(next, $"Then remove it: {delete}", Role.Text);
+            }
+
+            next = Note(next, handOff.PullCommand is { } command
+                ? $"Get them with: {command}"
+                : $"Get them with mysync pull {share} and the folder {report.Target}/.", Role.Text);
         }
 
         return next;

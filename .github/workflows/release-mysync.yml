@@ -479,6 +479,15 @@ jobs:
             A value appears only in `kv get` and `kv export`, never in a list, log or error.
           - They are **not encrypted and not access-controlled**: anyone with the storage credentials can read every value,
             and storage versioning keeps old ones. That is the same trust as the share's files.
+
+          ### `push` prints how to fetch what it pushed
+
+          - Every push ends with the command to paste on the laptop: `Get them with:  mysync pull <share> <host>/<time>`,
+            just that push's folder, into any folder, with no clone (it used to suggest `mysync clone`).
+          - A push that created its share (`--create`) prints `mysync pull <share>` and `mysync delete <share> --yes`
+            for a one-time transfer. A delete is never suggested for a share the push didn't create.
+          - The commands work in bash, PowerShell and cmd alike; `--json` carries them as `pullCommand` and `deleteCommand`.
+            `mysync tui` shows them after a push.
           NOTES
 
           sed -i -e "s/VERSION/$VERSION/g" -e "s|REPOSITORY|$GITHUB_REPOSITORY|g" -e "s|/TAG/|/$TAG/|g" "$notes"

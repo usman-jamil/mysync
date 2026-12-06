@@ -98,6 +98,23 @@ public sealed record PushReport(
 {
     /// <summary>No file to push (after skips): nothing was committed.</summary>
     public bool NothingToPush => Files == 0;
+
+    /// <summary>
+    /// The commands that fetch this push's files on another machine (and, for a share this push
+    /// created, remove it afterwards); <c>null</c> when nothing was pushed (<see cref="PushHandOff"/>).
+    /// </summary>
+    public PushHandOff? HandOff => !NothingToPush && Share() is { } share ? PushHandOff.For(share, Target, Created) : null;
+
+    // As people type it: the name when it has one (a dry run of --create has no ID yet).
+    private ShareReference? Share()
+    {
+        if (ShareName is { } name)
+        {
+            return ShareReference.For(name);
+        }
+
+        return ShareId is { } id ? ShareReference.For(id) : null;
+    }
 }
 
 internal sealed class PushCommandValidator : AbstractValidator<PushCommand>

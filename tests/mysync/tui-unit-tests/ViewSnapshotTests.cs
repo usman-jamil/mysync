@@ -84,6 +84,8 @@ public class ViewSnapshotTests
         ["publication-link"] = (w, h, a) => Press(PublicationsScreen(w, h, a), Key(KeyCode.Enter)).State,
         ["confirm-unpublish"] = (w, h, a) => Press(PublicationsScreen(w, h, a), KeyInput.Of('u')).State,
         ["published"] = (w, h, a) => Apply(Publishing(w, h, a), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication())))),
+        ["pushed"] = (w, h, a) => PushFinished(w, h, a),
+        ["pushed-created"] = (w, h, a) => PushFinished(w, h, a, created: true),
         ["main-with-notes"] = (w, h, a) => Press(NotesScreen(w, h, a), Key(KeyCode.Escape)).State,
         ["notes"] = (w, h, a) => NotesScreen(w, h, a),
         ["notes-second-selected"] = (w, h, a) => Press(NotesScreen(w, h, a), KeyInput.Of('j')).State,

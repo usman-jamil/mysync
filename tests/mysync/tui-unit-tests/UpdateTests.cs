@@ -244,6 +244,37 @@ public class UpdateTests
     }
 
     [Fact]
+    public void AFinishedPush_Should_ShowThePullCommandForItsFolder()
+    {
+        TuiState state = PushFinished();
+
+        state.Running.ShouldBeNull();
+        state.Banner!.Text.ShouldBe("✓ Pushed 2 files (14.4 KB) to server-logs · get them with: mysync pull server-logs DEV-LAPTOP/20261206-101500Z");
+        state.Activity[0].Text.ShouldBe("Get them with: mysync pull server-logs DEV-LAPTOP/20261206-101500Z");
+        state.Activity.ShouldNotContain(line => line.Text.Contains("delete", StringComparison.Ordinal));
+        state.Activity.ShouldNotContain(line => line.Text.Contains("mysync clone", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APushThatCreatedTheShare_Should_ShowThePullAndDeleteCommands()
+    {
+        TuiState state = PushFinished(created: true);
+
+        state.Banner!.Text.ShouldBe("✓ Created server-logs and pushed 2 files (14.4 KB) · get them with: mysync pull server-logs");
+        state.Activity[0].Text.ShouldBe("Get them with: mysync pull server-logs");
+        state.Activity[1].Text.ShouldBe("Then remove it: mysync delete server-logs --yes");
+    }
+
+    [Fact]
+    public void APushIntoAFolderNoShellTakesLiterally_Should_NameTheFolder_AndGiveNoCommand()
+    {
+        TuiState state = PushFinished(report: Pushed(target: "cost$/20261206-101500Z"));
+
+        state.Banner!.Text.ShouldBe("✓ Pushed 2 files (14.4 KB) to server-logs · into cost$/20261206-101500Z/");
+        state.Activity[0].Text.ShouldBe("Get them with mysync pull server-logs and the folder cost$/20261206-101500Z/.");
+    }
+
+    [Fact]
     public void Esc_Should_CloseADialog_OrClearASearch()
     {
         TuiState state = MainScreen();

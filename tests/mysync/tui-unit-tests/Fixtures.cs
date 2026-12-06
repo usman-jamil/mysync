@@ -6,6 +6,8 @@ using MySync.Application.Notes.List;
 using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
+using MySync.Application.Sync.Push;
+using MySync.Application.Sync.Run;
 using MySync.Domain.Manifests;
 using MySync.Domain.Notes;
 using MySync.Domain.Paths;
@@ -13,6 +15,7 @@ using MySync.Domain.Publishing;
 using MySync.Domain.Shares;
 using MySync.Domain.State;
 using MySync.Domain.Sync;
+using MySync.Domain.Sync.Push;
 using MySync.Testing;
 using MySync.Tui.Effects;
 using MySync.Tui.Messages;
@@ -198,6 +201,51 @@ internal static class Fixtures
     }
 
     /// <summary>A publish in progress: the files being copied.</summary>
+    /// <summary>The push of the main screen's <c>deploy</c> folder to <c>server-logs</c> (with "create" ticked, or not), running.</summary>
+    public static TuiState Pushing(int width = 100, int height = 30, bool ascii = false, bool create = false)
+    {
+        TuiState state = MainScreen(width, height, ascii);
+        state = Press(state with { Selected = state.Rows.IndexOf(state.Rows.First(row => row.Path == "deploy")) }, KeyInput.Of('p')).State;
+        state = Type(state, "server-logs").State;
+        if (create)
+        {
+            state = Press(state, Key(KeyCode.Tab), KeyInput.Of(' ')).State;
+        }
+
+        state = Press(state, Key(KeyCode.Enter)).State;
+        return Apply(state, new SessionMsg(new JobStarted(state.Running!)));
+    }
+
+    /// <summary>What a finished push of <c>deploy</c> to <c>server-logs</c> reports; <paramref name="created"/>: the push made the share.</summary>
+    public static PushReport Pushed(bool created = false, string target = "DEV-LAPTOP/20261206-101500Z") => new(
+        ShareId.TryParse("7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", out ShareId? id) ? id : throw new InvalidOperationException(),
+        ShareName.Create("server-logs").Value,
+        target,
+        RevisionOf(created ? 2 : 17),
+        Committed: true,
+        DryRun: false,
+        Created: created,
+        Files: 2,
+        Bytes: 14_745,
+        new TransferTotals(2, 14_745),
+        new TransferTotals(0, 0),
+        CommitAttempts: 1,
+        [],
+        [],
+        IgnoredByShare: 0,
+        Filters: null,
+        PushFilteredOut.None,
+        [],
+        CompressionSetting.Gzip);
+
+    private static Revision RevisionOf(long value) => Revision.TryCreate(value, out Revision? revision) ? revision : throw new InvalidOperationException();
+
+    public static TuiState PushFinished(int width = 100, int height = 30, bool ascii = false, bool created = false, PushReport? report = null)
+    {
+        TuiState state = Pushing(width, height, ascii, created);
+        return Apply(state, new SessionMsg(new JobFinished(state.Running!, new JobResult(Push: report ?? Pushed(created)))));
+    }
+
     public static TuiState Publishing(int width = 100, int height = 30, bool ascii = false)
     {
         TuiState state = MainScreen(width, height, ascii);

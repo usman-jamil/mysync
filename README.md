@@ -659,14 +659,14 @@ mysync tui
 
 ## Collecting from servers
 
-`mysync push` uploads files into a share **one way**: it only adds, into a folder of its own, and never downloads, deletes or raises a conflict. It keeps nothing on the server: no `.mysynctool`, no lock, no log. It's made for collecting logs and data from servers into a share people have cloned on their laptops.
+`mysync push` uploads files into a share **one way**: it only adds, into a folder of its own, and never downloads, deletes or raises a conflict. It keeps nothing on the server: no `.mysynctool`, no lock, no log. It's made for collecting logs and data from servers, and it ends by printing the command that fetches exactly what it pushed, to paste on your laptop.
 
 ```text
 $ mysync push incident-logs /var/log/app /etc/app/config.yml
 Pushed 214 files (1.3 GB; 187 uploaded, 27 already stored, sent 142 MB) to incident-logs
   folder:  web01/20261121-051207Z/
   revision 42
-Get them with:  mysync clone incident-logs      (or mysync sync, in a folder already cloned from it)
+Get them with:  mysync pull incident-logs web01/20261121-051207Z
 ```
 
 Every push lands in a new folder, `<host>/<UTC time>/`:
@@ -687,11 +687,37 @@ incident-logs/
 - **What gets pushed:** with no paths, the contents of the current folder; a file keeps its name, and a folder keeps its own name (`/var/log/app` → `app/…`). Everything is pushed except mysync's own files and OS clutter (`.DS_Store`, `Thumbs.db`, …). A `.mysyncignore` or `.gitignore` in a pushed folder is not applied: it's pushed like any other file.
 - **The host:** the machine's name, or `--host <name>`. Two pushes in the same second get `…-2`, `…-3`.
 - **Many servers at once:** each writes its own folder, so twenty servers can push to one share at the same moment.
-- **Getting the files:** on a laptop, `mysync clone incident-logs`, or `mysync sync` in a folder already cloned from it. The pushed folders are ordinary synced files from then on: edit or delete them and sync as usual.
+- **Getting the files:** paste the printed `mysync pull` command on the laptop, in any folder: it downloads that one push folder and nothing else, with no clone needed ([Getting the data back](#getting-the-data-back)). People who keep a clone of the share get every pushed folder with `mysync sync` (or a first `mysync clone incident-logs`); there the pushed folders are ordinary synced files: edit or delete them and sync as usual.
+- **The printed command works on any OS:** the folder is written with `/`, and put in double quotes when it has anything but letters, digits, `.`, `_`, `/` and `-` (a `--host` with a space). A host name with `"`, `$`, `` ` ``, `%` or `!` in it can't be written safely for every shell: then no command is printed, only `Get them with mysync pull <share> and the folder above.` With `--json`, the command is `pullCommand`.
 - **A new share:** `--create` creates the share (by name) if it doesn't exist yet, with [compression](#compression) on like every new share (good for logs); add `--no-compress` to create it with compression off. For a share that already exists, the option changes nothing: the share's own setting applies, and asking for the other one warns and points to `mysync compression on|off --share <name>`. The old `--compress` is still accepted and only warns.
 - **Trying it first:** `-n, --dry-run` reads the files and shows the target folder and what would be uploaded, without changing anything.
 - **Refused:** pushing a folder that already syncs with that share (use `mysync sync` there), and the home folder or a drive root without `--force`.
 - Files that can't be read (locked, removed meanwhile, symlinks) are skipped and listed; the rest is pushed and the exit code is 9.
+
+### One-time transfers
+
+To hand some files from a server to your laptop once, make a share just for it: `--create` on the server, then paste the two printed commands on the laptop.
+
+```text
+$ mysync push drop-4471 /var/log/app --create
+Created share drop-4471 and pushed 214 files (1.3 GB; 214 uploaded, 0 already stored, sent 142 MB)
+  folder:  web01/20261121-051207Z/
+  revision 2
+Get them with:   mysync pull drop-4471
+Then remove it:  mysync delete drop-4471 --yes
+```
+
+```text
+$ mysync pull drop-4471
+Pulled 214 files (1.3 GB) from drop-4471, revision 2
+  into:  ./
+$ mysync delete drop-4471 --yes
+```
+
+- The share holds only this push, so `mysync pull <share>` takes all of it (into `./web01/20261121-051207Z/`).
+- The name must be free: if a share with that name already exists, the push goes into it, and only the usual `mysync pull <share> <folder>` line is printed. A delete line is printed only for a share this push created.
+- `mysync delete` removes the share **for everyone** who has it, with its name and stored files; what you pulled stays on your disk. Pick a name nobody else uses (`drop-<something random>`).
+- `--json` carries both commands: `pullCommand` and `deleteCommand` (`null` unless this push created the share).
 
 ### Choosing which files
 
@@ -737,7 +763,7 @@ Good to know:
 
 ### Getting the data back
 
-`mysync pull` downloads from a share without syncing: nothing is uploaded, the share isn't changed, and no `.mysynctool` is written. It's the other half of `push`.
+`mysync pull` downloads from a share without syncing: nothing is uploaded, the share isn't changed, and no `.mysynctool` is written. It's the other half of `push`, and every push prints the `mysync pull` command for what it just pushed.
 
 ```text
 $ mysync pull app-logs --latest
