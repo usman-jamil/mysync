@@ -88,7 +88,7 @@ jobs:
         run: npm ci
 
       - name: Lint, typecheck, test and build
-        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site
+        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site,site-icons,site-ui
 
       # Not "mysync-*": the release job merges every mysync-* artifact into the release's files.
       - name: Upload the site build

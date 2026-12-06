@@ -3,8 +3,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { Row } from '../lib/folder-index';
 import { formatBytes, formatCount, formatDateTime } from '../lib/format';
 import { fileUrl, folderHash, parentOf } from '../lib/paths';
-import { CopyButton } from './copy-button';
-import { DownloadIcon, FileIcon, FolderIcon } from './icons';
+import { downloadIcon, fileIcon, folderIcon, Icon } from '@mysync/site-icons';
+import { CopyButton } from '@mysync/site-ui';
 
 const ROW_HEIGHT = 56;
 
@@ -75,7 +75,7 @@ function FolderCells({ row, showFolder }: { row: Extract<Row, { kind: 'folder' }
   return (
     <>
       <span role="cell" className="col-name">
-        <FolderIcon className="row-icon folder" />
+        <Icon icon={folderIcon} className="row-icon folder" />
         <span className="row-text">
           <a className="row-name" href={folderHash(row.path)}>{row.name}</a>
           <Location path={row.path} show={showFolder} />
@@ -96,7 +96,7 @@ function FileCells({ row, showFolder }: { row: Extract<Row, { kind: 'file' }>; s
   return (
     <>
       <span role="cell" className="col-name">
-        <FileIcon className="row-icon" />
+        <Icon icon={fileIcon} className="row-icon" />
         <span className="row-text">
           {entry.disposition === 'inline' ? (
             <a className="row-name" href={url} target="_blank" rel="noopener noreferrer">{row.name}</a>
@@ -117,7 +117,7 @@ function FileCells({ row, showFolder }: { row: Extract<Row, { kind: 'file' }>; s
       </span>
       <span role="cell" className="col-action">
         <a className="icon-button" href={url} download={row.name} aria-label={`Download ${row.name}`} title="Download">
-          <DownloadIcon />
+          <Icon icon={downloadIcon} tone="duotone" />
         </a>
       </span>
     </>

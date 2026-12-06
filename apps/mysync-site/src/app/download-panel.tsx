@@ -1,6 +1,6 @@
 import type { SiteData } from '../contract/site-data';
-import { CopyButton } from './copy-button';
-import { TerminalIcon } from './icons';
+import { Icon, terminalIcon } from '@mysync/site-icons';
+import { CopyButton } from '@mysync/site-ui';
 
 interface DownloadPanelProps {
   downloads: SiteData['downloads'];
@@ -17,7 +17,7 @@ export function DownloadPanel({ downloads, baseUrl }: DownloadPanelProps) {
   return (
     <section className="panel download-panel" aria-labelledby="download-everything">
       <h2 id="download-everything">
-        <TerminalIcon /> Download everything
+        <Icon icon={terminalIcon} tone="duotone" /> Download everything
       </h2>
       <p className="muted">
         Run one of these in an empty folder. It downloads every file and checks it against{' '}

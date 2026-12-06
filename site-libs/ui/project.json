@@ -1,0 +1,23 @@
+{
+  "name": "site-ui",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "site-libs/ui/src",
+  "projectType": "library",
+  "tags": ["stack:mysync", "type:web-lib"],
+  "targets": {
+    "lint": {
+      "options": {
+        "args": ["--max-warnings=0"]
+      }
+    },
+    "typecheck": {
+      "command": "tsc -b",
+      "options": {
+        "cwd": "site-libs/ui"
+      },
+      "cache": true,
+      "inputs": ["production", "^production", { "externalDependencies": ["typescript"] }],
+      "outputs": ["{workspaceRoot}/dist/out-tsc/site-ui"]
+    }
+  }
+}

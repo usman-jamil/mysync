@@ -33,7 +33,7 @@ The CLI embeds the build and depends on its exact shape. `nx build mysync-site` 
 
 - **Relative URLs** (`base: './'`): every publication is served from its own `/p/<publishId>/`.
 - **Unhashed names:** each publication has its own copy, so cache-busting buys nothing, and the CLI must know the names.
-- **No other assets:** icons are inline SVG components; there are no images or fonts, and `public/` (dev fixtures) is never copied.
+- **No other assets:** icons are inline SVG components from `@mysync/site-icons` (the favicon a `data:` URL), the layout, theme and copy button come from `@mysync/site-ui` (`site-libs/`); there are no images or fonts, and `public/` (dev fixtures) is never copied.
 - **Content-Security-Policy**, as a meta tag because the static website can't send headers:
   `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'`.
   It's added by the build only: the dev server's hot reload needs inline scripts. The output has no inline scripts or styles (checked).

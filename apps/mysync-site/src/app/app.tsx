@@ -6,8 +6,9 @@ import { Breadcrumbs } from './breadcrumbs';
 import { DownloadPanel, publicationBaseUrl } from './download-panel';
 import { FileList } from './file-list';
 import { useDebounced, useHashFolder } from './hooks';
-import { AlertIcon, SearchIcon } from './icons';
-import { ThemeSwitcher } from './theme';
+import { Icon, searchIcon } from '@mysync/site-icons';
+import { ErrorPage, Favicon, Page, PageContent, PageFooter, PageHeader, ThemeSwitcher, Wordmark } from '@mysync/site-ui';
+import { THEME_STORAGE_KEY } from './theme';
 
 export function App({ data }: { data: unknown }) {
   const loaded: LoadResult = useMemo(() => loadSiteData(data), [data]);
@@ -30,14 +31,13 @@ function Publication({ data }: { data: SiteData }) {
   }, [publication.title]);
 
   return (
-    <div className="page">
-      <header className="site-header">
-        <div className="header-inner">
-          <div className="header-top">
-            <h1>{publication.title}</h1>
-            <ThemeSwitcher />
-          </div>
-          <p className="header-meta">
+    <Page>
+      <Favicon />
+      <PageHeader
+        title={publication.title}
+        actions={<ThemeSwitcher storageKey={THEME_STORAGE_KEY} />}
+        meta={
+          <>
             <span>
               Published <time dateTime={publication.publishedUtc}>{formatDateTime(publication.publishedUtc)}</time>
             </span>
@@ -45,11 +45,11 @@ function Publication({ data }: { data: SiteData }) {
             <span>{formatCount(totals.files, 'file', 'files')}</span>
             <span aria-hidden="true">·</span>
             <span>{formatBytes(totals.bytes)}</span>
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
 
-      <main className="content">
+      <PageContent>
         <DownloadPanel downloads={data.downloads} baseUrl={baseUrl} />
 
         <div className="toolbar">
@@ -61,7 +61,7 @@ function Publication({ data }: { data: SiteData }) {
             </p>
           )}
           <label className="search">
-            <SearchIcon />
+            <Icon icon={searchIcon} />
             <span className="visually-hidden">Search all files</span>
             <input
               type="search"
@@ -80,14 +80,14 @@ function Publication({ data }: { data: SiteData }) {
           showFolders={search !== ''}
           emptyText={search === '' ? 'This folder is empty.' : 'No file or folder matches your search.'}
         />
-      </main>
+      </PageContent>
 
-      <footer className="site-footer">
+      <PageFooter>
         <span>Revision {publication.revision}</span>
         <span aria-hidden="true">·</span>
-        <span>{publication.generator}</span>
-      </footer>
-    </div>
+        <Generator text={publication.generator} />
+      </PageFooter>
+    </Page>
   );
 }
 
@@ -97,15 +97,22 @@ const errorTitles: Record<Exclude<LoadResult, { ok: true }>['reason'], string> =
   invalid: 'This publication is damaged',
 };
 
+/** "mysync 0.19.1" as the wordmark and its version; anything else as it is. */
+function Generator({ text }: { text: string }) {
+  const match = /^mysync(?: (.+))?$/.exec(text);
+  if (!match) return <span>{text}</span>;
+  return <Wordmark size={14}>{match[1]}</Wordmark>;
+}
+
 function ErrorState({ reason, detail }: { reason: keyof typeof errorTitles; detail: string }) {
   return (
-    <main className="error-state" role="alert">
-      <ThemeSwitcher />
-      <AlertIcon className="error-icon" />
-      <h1>{errorTitles[reason]}</h1>
-      <p>{detail}</p>
-      <p className="muted">If it was just published, try again in a minute. Otherwise, ask whoever shared the link.</p>
-    </main>
+    <>
+      <Favicon />
+      <ErrorPage title={errorTitles[reason]} themeStorageKey={THEME_STORAGE_KEY}>
+        <p>{detail}</p>
+        <p className="muted">If it was just published, try again in a minute. Otherwise, ask whoever shared the link.</p>
+      </ErrorPage>
+    </>
   );
 }
 

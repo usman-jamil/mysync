@@ -22,6 +22,15 @@ export default [
           allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
           depConstraints: [
             {
+              // site-libs: shared by every web app, so they depend only on each other.
+              sourceTag: 'type:web-lib',
+              onlyDependOnLibsWithTags: ['type:web-lib'],
+            },
+            {
+              sourceTag: 'type:web',
+              onlyDependOnLibsWithTags: ['type:web-lib'],
+            },
+            {
               sourceTag: '*',
               onlyDependOnLibsWithTags: ['*'],
             },

@@ -115,6 +115,27 @@ describe('the publication page', () => {
   });
 });
 
+describe('the iconography', () => {
+  it('sets the mysync favicon as a data: URL', () => {
+    render(<App data={fixture()} />);
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    expect(link?.getAttribute('href')).toMatch(/^data:image\/svg\+xml,/);
+  });
+
+  it('shows the generator as the mysync wordmark', () => {
+    render(<App data={fixture()} />);
+    const footer = screen.getByRole('contentinfo');
+    expect(footer.querySelector('.wordmark .logo-mark')).toBeTruthy();
+    expect(footer.textContent).toContain('mysync');
+  });
+
+  it('draws the file list with the shared icons', () => {
+    render(<App data={fixture()} />);
+    expect(document.querySelector('svg[data-icon="search"]')).toBeTruthy();
+    expect(document.querySelector('svg[data-icon="terminal"]')).toBeTruthy();
+  });
+});
+
 describe('the error state', () => {
   it('explains a missing site-data.js instead of showing a blank page', () => {
     render(<App data={undefined} />);

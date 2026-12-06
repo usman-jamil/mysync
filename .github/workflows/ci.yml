@@ -42,7 +42,7 @@ jobs:
         run: npm ci
 
       - name: Lint, typecheck, test and build
-        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site
+        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site,site-icons,site-ui
 
       - name: Upload the site build
         uses: actions/upload-artifact@v4

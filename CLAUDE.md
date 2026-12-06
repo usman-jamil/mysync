@@ -97,7 +97,7 @@ Published Q3 reports: revision 18, 142 files (38.2 MB)
 ├── .gitattributes                # *.cs checked out as CRLF everywhere, so IDE0055 agrees on every CI OS
 │
 ├── install.sh / install.ps1      # first install from GitHub releases, signature-checked (§16)
-├── docs/                         # azure.md, aws.md (storage setup, linked from the README), ci-storage.md (the test storage and CI secrets)
+├── docs/                         # the user guide, one page per README section (install.md … develop.md, linked from the README's contents); azure.md, aws.md (storage setup); ci-storage.md (the test storage and CI secrets)
 ├── tools/
 │   ├── unicode/GenerateNfcData.cs  # file-based app: UCD → NFC tables + conformance data (§8)
 │   ├── ci/check-storage-secrets.sh # every real-storage job's first step: names each missing repository secret
@@ -116,6 +116,10 @@ Published Q3 reports: revision 18, 142 files (38.2 MB)
 │       ├── GlobalOptions.cs      #   --verbose / --quiet / --json / --parallel
 │       ├── StorageProvider.cs    #   MYSYNC_PROVIDER → which provider to register
 │       └── ExitCodes.cs          #   Error code → process exit code (§10)
+│
+├── site-libs/                    # React libraries every mysync web app shares (Nx tags stack:mysync, type:web-lib)
+│   ├── icons/                    # @mysync/site-icons (Nx: "site-icons"): the iconography — SVG files, Icon, LogoMark, favicon
+│   └── ui/                       # @mysync/site-ui (Nx: "site-ui"): tokens, themes, page layout, Wordmark, CopyButton
 │
 ├── libs/                         # class libraries, one folder per stack
 │   ├── mysync/                   # backend owned exclusively by apps/mysync
@@ -150,11 +154,13 @@ Published Q3 reports: revision 18, 142 files (38.2 MB)
     └── release-mysync.yml        # tag-driven publish of every RID (§16)
 ```
 
+> **Web libraries:** shared React code lives under `site-libs/` (TypeScript only, no build target: apps compile them from source through the `tsconfig.base.json` paths `@mysync/site-icons` / `@mysync/site-ui`). A `type:web-lib` depends only on other `type:web-lib`s, and a `type:web` app only on them (ESLint `depConstraints`). Anything they draw must pass the publication page's CSP: inline SVG, `style` props, no image or font files.
+>
 > **Convention:** every .NET **class library** lives under `libs/mysync/` or `libs/shared/` (one folder per project). Only the executable host (`apps/mysync/MySync.Cli.csproj`) and the web app (`apps/mysync-site`) live under `apps/`. `mysync.slnx` references all of them.
 >
 > `libs/mysync/` is **private to the mysync stack**. If another tool is added to this monorepo later, it gets its own `libs/<tool>/` and never references `libs/mysync/*`. `libs/shared/` is the only place a library several stacks may reference belongs.
 
-Each project is an **Nx project** defined by its `project.json` (targets wrap `dotnet` via `nx:run-commands` unless the workspace adopts a .NET Nx plugin). Every project carries **tags**: `stack:mysync` or `stack:shared`, plus `type:lib`, `type:app`, `type:web`, `type:unit-test`, `type:integration-test`, `type:e2e-test` or `type:architecture-test`. CI and the commands in §15 select test suites by tag.
+Each project is an **Nx project** defined by its `project.json` (targets wrap `dotnet` via `nx:run-commands` unless the workspace adopts a .NET Nx plugin). Every project carries **tags**: `stack:mysync` or `stack:shared`, plus `type:lib`, `type:app`, `type:web`, `type:web-lib`, `type:unit-test`, `type:integration-test`, `type:e2e-test` or `type:architecture-test`. CI and the commands in §15 select test suites by tag.
 
 ### Decision table — which project owns a change
 
@@ -194,6 +200,8 @@ Each project is an **Nx project** defined by its `project.json` (targets wrap `d
 | Swapping the running binary, staging an update | `libs/mysync/infrastructure/Updates` | `ExecutableInstaller` is the only OS-specific part of `update`. |
 | What the CLI looks like on screen | `apps/mysync/Rendering/` | Spectre.Console. No rendering below `apps/`. |
 | What a published share looks like in the browser | `apps/mysync-site` | React; renders only from `window.__MYSYNC_SITE__` (`apps/mysync-site/README.md`). Change the data shape in `contract/site-data.schema.json` first. |
+| Icons, the logo, the favicon (any mysync web page) | `site-libs/icons` | The drawn SVGs in `assets/`, their React definitions in `src/`; the specs keep both in step. |
+| The shared web look: tokens, themes, page layout, small components | `site-libs/ui` | An app's own CSS holds only what is particular to it. |
 | How the site build gets into the binary | `libs/mysync/site-assets` | `EmbeddedSiteAssetSource : ISiteAssetSource`; the CLI-owned `$web` root files in `Root/`. Depends on Application only. |
 | Note rules: `NoteId` (form, order, short ID), text normalisation and limits, which note a typed ID means | `libs/mysync/domain/Notes` | Pure (`NoteId`, `Note`, `NoteIdResolver`, `NoteErrors`). `Note.Create` / `NormaliseText` is the one place text is checked. |
 | Key/value rules: key syntax, value rules, the export formats and their quoting | `libs/mysync/domain/KeyValues` | Pure (`KvKey`, `KvEntry`, `KvExport`, `KvErrors`). `KvExport` is the one place a value is quoted for a shell. |
@@ -1307,6 +1315,7 @@ Every test project is xUnit v3 on the Microsoft Testing Platform with Shouldly, 
 | Notes and key/value (across the projects above) | | Domain: `Notes/NoteTests` (ID form and order, text normalisation and every refusal, the resolver), `KeyValues/KvTests` (key syntax at every boundary, value rules, both layout round trips), `KeyValues/KvExportTests` (hostile values). Application: `NotesAndKv/NoteUseCaseTests`, `KvUseCaseTests` (writes nothing else, missing / deleted shares, ID retry, order / limit / total, malformed as warnings, deleted mid-listing, every form of ID, case collision, list never downloads a value, export formats, `--share` by name and ID, `delete` on both paths, `info` counts), `Session/FolderSessionTests` (the count per rescan from one listing, a failed listing, list / add / delete writing nothing to the folder, notes while a sync is held mid-download), `Storage/InMemoryDocumentStoreContractTests`. Infrastructure: `Serialization/NoteAndKeyValueSerializerTests` (pinned JSON, strict reading), `KeyValues/KvExportExecutionTests` (output run by `sh`, `bash`, `pwsh`). Storage: `AzureDocumentStoreContractTests`, `S3NoteStoreContractTests` / `S3KeyValueStoreContractTests`. TUI: `NotesUpdateTests` (every key and message, the header count by width), notes snapshots, `RuntimeTests.Notes_Should_BeReadAddedAndDeleted…`. End to end: `NotesKvTests` (per provider: no revision, nothing a sync / `status` / clone sees, nothing in a publication, `delete` leaving both prefixes empty, a server by name), `Cli/NotesKvFlowCliTests` (per provider, the built binary: argument, pipe and file on one machine, byte for byte on another, every export format read back by `sh` / `pwsh`, a server with `--share`, `delete`'s counts), `Cli/NotesKvCliTests` (usage errors without storage, `--help`, exact bytes, `--json`, the leak test), `Cli/TextInputTests`, `TuiTests.TheNotesScreen…` | fakes, real temp folders, real storage |
 | `MySync.ArchitectureTests` (`tests/mysync/architecture-tests/`) | `type:architecture-test` | The dependency rules in §3 | none |
 | `MySync.SiteAssets.UnitTests` (`tests/mysync/site-assets-unit-tests/`) | `type:unit-test`, `requires:site-build` | The embedded set is exactly the four site files plus the three root files, `index.html` loads `./site-data.js` then `./assets/app.js`, content types, the version digest, placeholder detection, and the embedded bytes equal `dist/apps/mysync-site` | the real site build (fails with advice if the placeholder is embedded) |
+| `site-icons`, `site-ui` (`site-libs/*`, Vitest) | `type:web-lib` | Every icon definition against its duotone and mono SVG files (and every file has one), strokes by size, duotone colours, aria, the favicon and app tile; the theme, switcher, copy button, layout, wordmark and favicon | jsdom |
 | `mysync-site` (`apps/mysync-site`, Vitest) | `type:web` | Rendering from the fixture, search, hash navigation, URL encoding of awkward names, the theme switcher, the error states, the build-output check, and the fixture against the schema | jsdom, `public/site-data.js` |
 | `MySync.Testing` (`tests/mysync/testing/`) | `type:lib` | **Not a test project.** Shared fakes and builders: `InMemoryShareStore` (`ObjectUploads`, `ReadObject`), `InMemoryLocalSources` (push's disk: absolute paths, `.mysynctool` per folder, `Locked`, `BeforeOpen` to grow/shrink/remove a file, `ReadStream`), `TestPushRecordSerializer`, `SimplePatternIgnoreMatcher` (`FixedIgnoreRulesLoader.Compile`), `InMemoryLocalFolder` (also a simple `IFileScanner`; `ExecutableBitSupported = false` simulates Windows), `PathListIgnoreMatcher`, `ManifestBuilder` (real hashes + their bytes), `ManifestAssertions.ShouldMatchManifest`, `TempShareFolder`, `FixedDateTimeProvider`, `InstantTimeProvider`, `RecordingSyncProgressReporter`, `InMemoryShareStateStore`, `InMemoryFolderLock`, `RecordingConflictLog`, `FixedMachineIdentity`, `FixedIgnoreRulesLoader`, `TestContentHasher`, `FailingStream` (throws `IOException` partway), `InMemoryAliasStore` (with race, failure, re-point and listing hooks), `InMemoryNoteStore` (`BeforeCreate`, `AfterList`, `ListFailure`, `Plant`, `Operations`), `InMemoryKeyValueStore`, `InMemorySiteAssetSource`, `InMemoryPublishTarget` (blobs + headers + an operation log, failure and race hooks), `InMemoryPublicationVerifier`, `TestSiteDataSerializer`, `NoReleases` / `NotInstalled`, `InMemoryLocalFolderFactory` (pull destinations), `ScriptedTerminal` (drives `mysync tui`: keys, waits for text on screen, actions in between, frames and enter/leave recorded), and the abstract contract suites `Contracts/NoteStoreContractTests`, `Contracts/KeyValueStoreContractTests`, `Contracts/ShareStoreContractTests`, `Contracts/AliasStoreContractTests` and `Contracts/LocalFolderContractTests` | |
 
@@ -1367,7 +1376,7 @@ The integration and end-to-end suites run against **real storage**, never an emu
 - S3: the conditional-write answers (412, and 409 retried) as the contract's concurrency cases see them; multipart uploads and copies; the publishing preflight against the real public bucket.
 - `gc` keeps objects referenced by kept history and within the grace period.
 
-**CI (`ci.yml`):** a `site` job (Node from `.nvmrc`, `npm ci`, then `nx run-many -t lint,typecheck,test,build -p mysync-site`) runs first and uploads the build; every .NET job downloads it into `dist/apps/mysync-site` before building. Then build + unit + architecture tests (the S3 unit tests included) on `ubuntu-latest`, `windows-latest` and `macos-latest`, and the real-storage suites on `ubuntu-latest`, then the CLI-process tests again against the trimmed `linux-x64` binary (§16).
+**CI (`ci.yml`):** a `site` job (Node from `.nvmrc`, `npm ci`, then `nx run-many -t lint,typecheck,test,build -p mysync-site,site-icons,site-ui`) runs first and uploads the build; every .NET job downloads it into `dist/apps/mysync-site` before building. Then build + unit + architecture tests (the S3 unit tests included) on `ubuntu-latest`, `windows-latest` and `macos-latest`, and the real-storage suites on `ubuntu-latest`, then the CLI-process tests again against the trimmed `linux-x64` binary (§16).
 
 ---
 
@@ -1377,7 +1386,7 @@ Prefer **Nx targets**. They wrap the `dotnet` commands and give caching and a un
 
 ```bash
 nx build mysync                                          # builds mysync-site first, then the CLI (and its dependencies)
-nx run-many -t lint,typecheck,test,build -p mysync-site  # the publication page (typecheck is `tsc -b`: app, tests and build config)
+nx run-many -t lint,typecheck,test,build -p mysync-site,site-icons,site-ui  # the publication page and its libraries (typecheck is `tsc -b`: app, tests and build config)
 npm run site                                             # the page with a mocked share, in your browser (npm run site:large: 100,000 files)
 nx run-many -t test --projects=tag:type:unit-test        # all unit tests
 nx run-many -t test --projects=tag:type:architecture-test
@@ -1438,7 +1447,7 @@ The tag is the version. `mysync-` and an optional `v` are stripped; the rest mus
 - **Forks** release their own mysync by adding their own `MYSYNC_RELEASE_SIGNING_KEY` secret and nothing else: their binaries update from the fork and trust the fork's key. Only a fork that hosts its own install scripts edits the two marked lines in each (repository and public key). `ReleaseSignatureTests` keeps the upstream scripts in step with the code. Never commit the private key. Rotating it means binaries built before the rotation can't verify later releases: publish one release signed with the old key whose binary trusts the new one.
 - **`tools/release/update-e2e.sh <rid>`** (CI job *Self-update end to end*, Linux and macOS): publishes 9.9.8 and 9.9.9 trusting a throwaway key, and checks `update --check`, a refused tampered archive and wrong-key signature, the real update, and `install.sh` against the same release folder. `tools/release/install-ps1-check.ps1` checks `install.ps1`'s signature code on Windows PowerShell 5.1 and 7 against `tools/release/testdata` (test-only key; marked binary in `.gitattributes`, since a line-ending change would break the signatures).
 - **Install scripts** (`install.sh` for macOS/Linux, `install.ps1` for Windows) are for the first install only, then `mysync update` takes over. Same checks as `update`: signature (the release key is inlined), checksum, `--version` and `self-check` before the binary is moved into place. They install into a user-writable folder by default (`~/.local/bin`, `%LOCALAPPDATA%\Programs\mysync`). `MYSYNC_INSTALL_SOURCE` / `MYSYNC_INSTALL_PUBLIC_KEY_FILE` exist for the end-to-end test.
-- **Release notes** are the heredoc in the *Create the release* step: what mysync is, a link to the README at that tag, the download table, install and checksum steps per OS (Alpine needs `libstdc++ libgcc`), a quick start and the command list, then GitHub's generated change list. `VERSION`, `REPOSITORY` and `/TAG/` are substituted by `sed`; keep those placeholders unique. The README is the full user guide: keep its commands, options and exit codes in step with §10.
+- **Release notes** are the heredoc in the *Create the release* step: what mysync is, a link to the README at that tag, the download table, install and checksum steps per OS (Alpine needs `libstdc++ libgcc`), a quick start and the command list, then GitHub's generated change list. `VERSION`, `REPOSITORY` and `/TAG/` are substituted by `sed`; keep those placeholders unique. The README (an introduction and the contents) and `docs/` (one page per section) are the full user guide: keep their commands, options and exit codes in step with §10.
 
 ---
 

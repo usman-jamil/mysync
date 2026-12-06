@@ -1,5 +1,6 @@
 /// <reference types='vitest' />
 import { resolve } from 'node:path';
+import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { buildOutputContract, contentSecurityPolicy, thirdPartyNotices } from './tools/build-plugins.mts';
@@ -15,7 +16,7 @@ export default defineConfig(() => ({
   base: './',
   server: { port: 4200, host: 'localhost' },
   preview: { port: 4200, host: 'localhost' },
-  plugins: [react(), contentSecurityPolicy(), thirdPartyNotices(), buildOutputContract(outDir)],
+  plugins: [react(), nxViteTsPaths(), contentSecurityPolicy(), thirdPartyNotices(), buildOutputContract(outDir)],
   build: {
     outDir,
     emptyOutDir: true,

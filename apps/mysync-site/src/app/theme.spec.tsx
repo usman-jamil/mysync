@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { fixture } from '../testing/fixture';
 import App from './app';
-import { storedTheme } from './theme';
+import { storedTheme } from '@mysync/site-ui';
+import { THEME_STORAGE_KEY } from './theme';
 
 const theme = () => document.documentElement.getAttribute('data-theme');
 
@@ -19,7 +20,7 @@ describe('the colour theme', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(theme()).toBe('dark');
-    expect(storedTheme()).toBe('dark');
+    expect(storedTheme(THEME_STORAGE_KEY)).toBe('dark');
     expect(screen.getByRole('radio', { name: 'Dark' }).getAttribute('aria-checked')).toBe('true');
 
     await userEvent.click(screen.getByRole('radio', { name: 'Light' }));
@@ -38,7 +39,7 @@ describe('the colour theme', () => {
 
   it('ignores a stored value it does not know', () => {
     window.localStorage.setItem('mysync-site:theme', 'neon');
-    expect(storedTheme()).toBe('system');
+    expect(storedTheme(THEME_STORAGE_KEY)).toBe('system');
   });
 
   it('still works when storage is blocked', async () => {
