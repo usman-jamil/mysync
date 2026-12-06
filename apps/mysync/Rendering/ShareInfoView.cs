@@ -46,6 +46,16 @@ internal static class ShareInfoView
             Add(fields, "Conflicts", conflicts == 0 ? "none" : $"{conflicts} open (mysync conflicts)");
         }
 
+        if (info.NoteCount is { } notes)
+        {
+            Add(fields, "Notes", notes == 0 ? "none" : $"{notes}, the newest {Age.Of(info.NewestNoteUtc!.Value, DateTimeOffset.UtcNow)} (mysync notes)");
+        }
+
+        if (info.KeyCount is { } keys)
+        {
+            Add(fields, "Keys", keys == 0 ? "none" : $"{keys} (mysync kv)");
+        }
+
         ConsoleOutput.Write(fields);
         if (info.Compression == Domain.Manifests.CompressionSetting.None)
         {
@@ -153,6 +163,11 @@ internal static class ShareInfoView
             : $"[green]Deleted share {ConsoleOutput.Value(deleted.ShareId.ToString())}[/]: {deleted.ObjectsDeleted} stored {files} ({ConsoleOutput.Bytes(deleted.BytesDeleted)}) and its history are gone.{ConsoleOutput.Value(names)}");
         AnsiConsole.MarkupLine(ConsoleOutput.Muted("Other machines are told the share was deleted the next time they sync; their files are left alone."));
 
+        if (deleted.NotesRemoved > 0 || deleted.KeysRemoved > 0)
+        {
+            AnsiConsole.MarkupLine(ConsoleOutput.Muted($"Removed its {Count(deleted.NotesRemoved, "note", "notes")} and {Count(deleted.KeysRemoved, "key/value pair", "key/value pairs")}."));
+        }
+
         if (deleted.LocalStateRemoved)
         {
             AnsiConsole.MarkupLine(ConsoleOutput.Muted("This folder's files were kept; it is an ordinary folder again (.mysynctool and its log were removed)."));
@@ -160,7 +175,7 @@ internal static class ShareInfoView
 
         if (deleted.RecoverableCopies > 0)
         {
-            ConsoleOutput.Warn($"The storage still keeps {deleted.RecoverableCopies} deleted {(deleted.RecoverableCopies == 1 ? "copy" : "copies")}: on Azure, soft delete or blob versioning (restorable until the account's retention period ends); on S3, bucket versioning (kept until a lifecycle rule or you remove the old versions and delete markers). Purge them if the data must be gone now.");
+            ConsoleOutput.Warn($"The storage still keeps {deleted.RecoverableCopies} deleted {(deleted.RecoverableCopies == 1 ? "copy" : "copies")}: on Azure, soft delete or blob versioning (restorable until the account's retention period ends); on S3, bucket versioning (kept until a lifecycle rule or you remove the old versions and delete markers). Old values of key/value pairs are kept the same way. Purge them if the data must be gone now.");
         }
     }
 
@@ -172,6 +187,8 @@ internal static class ShareInfoView
         AnsiConsole.MarkupLine(ConsoleOutput.Muted(otherShare is null
             ? "Turn it on with: mysync compression on"
             : $"Turn it on with: mysync compression on --share {otherShare}"));
+
+    private static string Count(int count, string one, string many) => string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
 
     private static void Add(Grid fields, string label, string value) => fields.AddRow(ConsoleOutput.Label(label), ConsoleOutput.Value(value));
 }

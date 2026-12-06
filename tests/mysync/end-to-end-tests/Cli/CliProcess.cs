@@ -116,7 +116,15 @@ internal static class CliProcess
     }
 
     /// <summary>The same run, with stdout also kept as raw bytes (for <c>diff --print</c>).</summary>
-    public static async Task<(CliResult Result, byte[] StdOut)> RunForBytesAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments)
+    public static Task<(CliResult Result, byte[] StdOut)> RunForBytesAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
+        RunWithInputAsync(workingDirectory, environment, input: null, arguments);
+
+    /// <summary>
+    /// The same run with <paramref name="input"/> piped into standard input and then closed (for
+    /// <c>notes add</c> and <c>kv set</c>); <c>null</c>: closed at once, as with no pipe at all.
+    /// </summary>
+    public static async Task<(CliResult Result, byte[] StdOut)> RunWithInputAsync(
+        string workingDirectory, IReadOnlyDictionary<string, string?> environment, byte[]? input, params string[] arguments)
     {
         ProcessStartInfo start = new(Command.Value[0])
         {
@@ -152,9 +160,30 @@ internal static class CliProcess
         }
 
         using Process process = Process.Start(start)!;
-        process.StandardInput.Close(); // no keyboard: a prompt must never wait for one
-        Task<byte[]> stdout = ReadAllAsync(process.StandardOutput.BaseStream);
+        Task<byte[]> stdoutRead = ReadAllAsync(process.StandardOutput.BaseStream);
         Task<string> stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        if (input is not null)
+        {
+            try
+            {
+                await process.StandardInput.BaseStream.WriteAsync(input, TestContext.Current.CancellationToken);
+            }
+            catch (IOException)
+            {
+                // The command didn't read it all (an argument wins over a pipe): that is allowed.
+            }
+        }
+
+        try
+        {
+            process.StandardInput.Close(); // no keyboard: a prompt must never wait for one
+        }
+        catch (IOException)
+        {
+            // Already gone: the command exited without reading everything.
+        }
+
+        Task<byte[]> stdout = stdoutRead;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(2));

@@ -39,6 +39,7 @@
     <Compile Include="..\..\..\apps\mysync\Hosting\SwitchableLogSink.cs" Link="Cli\Linked\SwitchableLogSink.cs" />
     <Compile Include="..\..\..\apps\mysync\Hosting\FolderCloneRunner.cs" Link="Cli\Linked\FolderCloneRunner.cs" />
     <Compile Include="..\..\..\apps\mysync\Rendering\CloneLocation.cs" Link="Cli\Linked\CloneLocation.cs" />
+    <Compile Include="..\..\..\apps\mysync\Commands\TextInput.cs" Link="Cli\Linked\TextInput.cs" />
   </ItemGroup>
 
 </Project>

@@ -2,10 +2,12 @@ using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using MySync.Application.Abstractions.Progress;
 using MySync.Application.Abstractions.Publishing;
+using MySync.Application.Notes.List;
 using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Session;
 using MySync.Domain.Manifests;
+using MySync.Domain.Notes;
 using MySync.Domain.Paths;
 using MySync.Domain.Publishing;
 using MySync.Domain.Shares;
@@ -171,6 +173,28 @@ internal static class Fixtures
             Record(PublishId.Value, "Q3 reports", PublicationStatus.Published, 12),
         ];
         return Apply(state, new PublicationsLoaded(new PublicationListResponse(ShareId, [.. all]), null));
+    }
+
+    /// <summary>A note written <paramref name="minutesAgo"/> minutes before <see cref="Now"/>; <paramref name="seed"/> makes its ID.</summary>
+    public static Note NoteOf(byte seed, string text, int minutesAgo, string author = "ali@SERVER01") =>
+        Note.Create(NoteId.Create(Now.AddMinutes(-minutesAgo), [0x5e, 0xed, 0x00, seed]), Now.AddMinutes(-minutesAgo), author, Rev42, text).Value;
+
+    /// <summary>Three notes, newest first, as the listing gives them.</summary>
+    public static Note[] ThreeNotes() =>
+    [
+        NoteOf(3, "Rotated the staging keys.\nThe old ones stop working on Friday; ask Ali for the new ones.", 120),
+        NoteOf(2, "Deploy config for web03 is in config/app.staging.yml", 60 * 26, "usman@DEV-LAPTOP"),
+        NoteOf(1, "Share created for the Q3 rollout.", 60 * 24 * 9),
+    ];
+
+    public static NoteListResponse NoteList(params Note[] notes) =>
+        new(ShareId, ShareName.Create("app-config").Value, notes.Length, notes, []);
+
+    /// <summary>The notes screen, opened from the main screen and loaded with <paramref name="notes"/> (three by default).</summary>
+    public static TuiState NotesScreen(int width = 100, int height = 30, bool ascii = false, params Note[] notes)
+    {
+        TuiState state = TuiUpdate.Update(MainScreen(width, height, ascii), new KeyPressed(KeyInput.Of('n'))).State;
+        return Apply(state, new NotesLoaded(NoteList(notes.Length > 0 ? notes : ThreeNotes()), null));
     }
 
     /// <summary>A publish in progress: the files being copied.</summary>

@@ -31,6 +31,7 @@ internal sealed class GetFolderStatusQueryHandler(
     SyncPipeline pipeline,
     IAliasStore aliases,
     ILocalFolder folder,
+    INoteStore notes,
     SyncOptions options)
     : IQueryHandler<GetFolderStatusQuery, FolderStatus>
 {
@@ -79,6 +80,9 @@ internal sealed class GetFolderStatusQueryHandler(
             warnings.Add($"The share's name couldn't be read: {named.Error.Description}");
         }
 
+        // One listing, no downloads; a failure leaves the count unknown, never fails the rescan.
+        List<Domain.Notes.NoteId>? noteIds = await ListNotesAsync(state.ShareId, cancellationToken);
+
         return new FolderStatus(
             state.ShareId,
             names,
@@ -93,6 +97,28 @@ internal sealed class GetFolderStatusQueryHandler(
             report.Conflicts,
             [.. warnings],
             report.ScanHashCache ?? cache,
-            [.. state.Conflicts.Select(conflict => conflict.Path.Value)]);
+            [.. state.Conflicts.Select(conflict => conflict.Path.Value)])
+        {
+            NoteCount = noteIds?.Count,
+            NewestNoteUtc = noteIds is { Count: > 0 } ? noteIds.Max(id => id.CreatedUtc) : null,
+        };
+    }
+
+    private async Task<List<Domain.Notes.NoteId>?> ListNotesAsync(ShareId shareId, CancellationToken cancellationToken)
+    {
+        List<Domain.Notes.NoteId> ids = [];
+        await foreach (Result<Domain.Notes.NoteId> item in notes.ListIdsAsync(shareId, cancellationToken))
+        {
+            if (item.IsSuccess)
+            {
+                ids.Add(item.Value);
+            }
+            else if (item.Error.Code != "Notes.Malformed")
+            {
+                return null;
+            }
+        }
+
+        return ids;
     }
 }

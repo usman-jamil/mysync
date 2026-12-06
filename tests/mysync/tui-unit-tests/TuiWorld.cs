@@ -10,10 +10,12 @@ using MySync.Application.Abstractions.Logging;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Abstractions.State;
 using MySync.Application.Abstractions.Storage;
+using MySync.Application.Notes.Add;
 using MySync.Application.Session;
 using MySync.Application.Shares.Clone;
 using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
+using MySync.Domain.Notes;
 using MySync.Domain.Shares;
 using MySync.Testing;
 using MySync.Tui.Rendering;
@@ -33,6 +35,10 @@ internal sealed class TuiWorld
     public InMemoryShareStore Store { get; }
 
     public InMemoryAliasStore Aliases { get; } = new();
+
+    public InMemoryNoteStore Notes { get; } = new();
+
+    public InMemoryKeyValueStore KeyValues { get; } = new();
 
     public TuiWorld() => Store = new InMemoryShareStore(Clock);
 
@@ -54,6 +60,8 @@ internal sealed class TuiMachine
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<IShareStore>(world.Store);
         services.AddSingleton<IAliasStore>(world.Aliases);
+        services.AddSingleton<INoteStore>(world.Notes);
+        services.AddSingleton<IKeyValueStore>(world.KeyValues);
         services.AddSingleton<ILocalFolder>(Folder);
         services.AddSingleton<IFileScanner>(Folder);
         services.AddSingleton<ILocalSources>(Sources);
@@ -110,6 +118,10 @@ internal sealed class TuiMachine
 
     public Task<Result<InitShareResponse>> InitializeAsync(string name) =>
         Send<InitShareCommand, InitShareResponse>(new InitShareCommand(ShareName.Create(name).Value));
+
+    /// <summary>Adds a note to this machine's share, as <c>mysync notes add</c> in its folder would.</summary>
+    public async Task<Note> AddNoteAsync(string text) =>
+        (await Send<AddNoteCommand, AddNoteResponse>(new AddNoteCommand(null, text))).Value.Note;
 
     public TuiRuntime Runtime(ScriptedTerminal terminal, Func<TuiState, Frame>? render = null) =>
         new(terminal, Session, new TuiOptions(false, ColorDepth.TrueColor, Folder.RootPath, "APP-SRV-02", Name), TimeProvider.System, render: render);

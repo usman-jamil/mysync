@@ -15,6 +15,7 @@ public enum Screen
     Conflicts = 1,
     Diff = 2,
     Publications = 3,
+    Notes = 4,
 }
 
 /// <summary>The list filters, in the order <c>f</c> cycles through them and <c>1</c>–<c>6</c> pick them.</summary>
@@ -191,9 +192,10 @@ public enum ConfirmKind
     LargeUpload = 1,
     QuitDuringJob = 2,
     Unpublish = 3,
+    DeleteNote = 4,
 }
 
-/// <param name="Target">What the yes acts on: the publication ID for <see cref="ConfirmKind.Unpublish"/>.</param>
+/// <param name="Target">What the yes acts on: the publication ID for <see cref="ConfirmKind.Unpublish"/>, the note ID for <see cref="ConfirmKind.DeleteNote"/>.</param>
 public sealed record ConfirmDialog(ConfirmKind Kind, string Title, ImmutableArray<string> Lines, string YesLabel, string? Target = null) : Dialog;
 
 public sealed record HelpDialog : Dialog;
@@ -262,6 +264,15 @@ public sealed record TuiState(
 
     /// <summary>The publications screen's list; <c>null</c> until it is first opened.</summary>
     public PublicationsView? Publications { get; init; }
+
+    /// <summary>The notes screen's list; <c>null</c> until it is first opened.</summary>
+    public NotesView? Notes { get; init; }
+
+    /// <summary>The share's notes, for the header: from the last rescan, or the notes screen's last read. <c>null</c>: unknown.</summary>
+    public int? NoteCount { get; init; }
+
+    /// <summary>When the newest note was written; <c>null</c> without notes or when unknown.</summary>
+    public DateTimeOffset? NewestNoteUtc { get; init; }
 
     public bool IsBusy => Running is not null;
 

@@ -3,10 +3,10 @@ namespace MySync.Cli;
 /// <summary>The command names <c>Program</c> registers, to reject a typo before ConsoleAppFramework turns it into "show help, exit 0".</summary>
 internal static class KnownCommands
 {
-    public static IReadOnlyList<string> Names { get; } = ["init", "sync", "status", "info", "conflicts", "resolve", "gc", "delete", "update", "self-check", "debug", "publish", "publications", "unpublish", "shares", "rename", "diff", "compression", "push", "pull", "tui", "clone"];
+    public static IReadOnlyList<string> Names { get; } = ["init", "sync", "status", "info", "conflicts", "resolve", "gc", "delete", "update", "self-check", "debug", "publish", "publications", "unpublish", "shares", "rename", "diff", "compression", "push", "pull", "tui", "clone", "notes", "kv"];
 
     // Options that take a value, so their value isn't mistaken for a command or a path.
-    private static readonly string[] OptionsWithValues = ["--parallel", "--keep", "--keep-revisions", "--grace-hours", "--share", "--revision", "--title", "--name", "--context", "-U", "--print", "--host", "--updated-since", "--include", "--exclude", "--max-size", "--to"];
+    private static readonly string[] OptionsWithValues = ["--parallel", "--keep", "--keep-revisions", "--grace-hours", "--share", "--revision", "--title", "--name", "--context", "-U", "--print", "--host", "--updated-since", "--include", "--exclude", "--max-size", "--to", "--file", "--limit", "--format"];
 
     // Repeatable options, per command: every value is gathered into one JSON array (see ArrangeForParsing).
     private static readonly Dictionary<string, string[]> RepeatableOptions = new(StringComparer.Ordinal)

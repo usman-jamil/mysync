@@ -31,6 +31,15 @@ public sealed record LoadDiff(string Path) : Effect;
 /// <summary>Read the share's publication records (read-only, also while a job runs).</summary>
 public sealed record LoadPublications : Effect;
 
+/// <summary>Read the share's notes (not a job: also while one runs).</summary>
+public sealed record LoadNotes : Effect;
+
+/// <summary>Add a note (not a job).</summary>
+public sealed record AddNote(string Text) : Effect;
+
+/// <summary>Delete a note by its ID (not a job).</summary>
+public sealed record DeleteNote(string Id) : Effect;
+
 public sealed record CancelJob : Effect;
 
 /// <param name="ExitCode">0 for a normal quit; 130 when Ctrl+C ended it during a job.</param>

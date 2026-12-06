@@ -52,6 +52,15 @@ public sealed record DiffLoaded(string Path, DiffResponse? Diff, Error? Error) :
 /// <summary>The share's publications came back (or reading them failed).</summary>
 public sealed record PublicationsLoaded(PublicationListResponse? Response, Error? Error) : Msg;
 
+/// <summary>The share's notes came back (or reading them failed).</summary>
+public sealed record NotesLoaded(MySync.Application.Notes.List.NoteListResponse? Response, Error? Error) : Msg;
+
+/// <summary>A note was added (or adding it failed).</summary>
+public sealed record NoteAdded(MySync.Application.Notes.Add.AddNoteResponse? Response, Error? Error) : Msg;
+
+/// <summary>A note was deleted (or deleting it failed).</summary>
+public sealed record NoteDeleted(MySync.Application.Notes.Delete.DeleteNoteResponse? Response, Error? Error) : Msg;
+
 /// <summary>The session refused to start a job (busy, an invalid push, …).</summary>
 public sealed record Refused(Error Error) : Msg;
 

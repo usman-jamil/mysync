@@ -46,6 +46,9 @@ internal static class ExitCodes
             "Pull.DestinationOccupied" or "Pull.DestinationIsTheShare" => FolderPrecondition,
             "Clone.TargetIsAFile" or "Clone.InsideAShare" or "Clone.CannotCreate" => FolderPrecondition,
             "Pull.NoPushes" => NotFoundOrUnauthorized,
+            "Notes.NotFound" or "Notes.Malformed" or "Notes.UnsupportedFormat" => NotFoundOrUnauthorized,
+            "Kv.NotFound" or "Kv.Malformed" or "Kv.UnsupportedFormat" => NotFoundOrUnauthorized,
+            "Kv.CaseCollision" => FolderPrecondition, // like a taken name: the share already holds the other spelling
             "Sync.CommitRetriesExhausted" or "Sync.ShareChangedDuringGc" => CommitRetriesExhausted,
             "State.FolderLocked" or "Tui.AlreadyRunning" => FolderLocked,
             "Sync.MassDeleteBlocked" => MassDeleteBlocked,

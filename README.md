@@ -37,6 +37,7 @@ mysync clone next-wave         # on another machine: clone it into a new folder,
 - **Two-way and hash-based.** Changes are found by SHA-256, not timestamps. An executable-bit change syncs too.
 - **Content-addressed storage.** Files are stored by hash, so identical files are stored once and renames cost nothing.
 - **Never silently overwrites.** When both machines changed the same file, neither change is applied. mysync reports the conflict and waits for you to decide.
+- **Notes and key/value pairs** on each share, for what the team needs beside the files: "deployed to staging", a database password. See [Notes](#notes) and [Key/value pairs](#keyvalue-pairs).
 - **One self-contained binary** for Windows, macOS and Linux (x64 and arm64). Credentials come from environment variables only, and mysync never prompts for them.
 
 > [!IMPORTANT]
@@ -296,7 +297,9 @@ Each `mysync sync` uploads what changed here and downloads what changed there. I
 | `mysync diff [<path>...]` | Show what differs between your version of a file and the share's, ending with the `resolve` commands to paste. No paths: every open conflict. |
 | `mysync resolve <path>... --keep local\|remote` | Decide conflicts. `--all` instead of paths decides every one. |
 | `mysync gc` | Delete stored files no recent revision uses, and old history. |
-| `mysync delete [<name>] --yes` | Delete a share for every machine: its stored files, history and publications, and free its name. Local files stay. |
+| `mysync delete [<name>] --yes` | Delete a share for every machine: its stored files, history, publications, notes and key/value pairs, and free its name. Local files stay. |
+| `mysync notes` | Short messages on the share: `notes` lists them, `notes add` / `show` / `delete`. See [Notes](#notes). |
+| `mysync kv` | Key/value pairs on the share (settings, secrets): `kv` lists the keys, `kv set` / `get` / `delete` / `export`. See [Key/value pairs](#keyvalue-pairs). |
 | `mysync push <name> [<path>...]` | Upload files into a new folder `<host>/<time>/` of a share, without syncing: for collecting logs and data from servers. See [Collecting from servers](#collecting-from-servers). |
 | `mysync pull <name> [<share-path>...]` | Download the share, or folders and files of it, into an ordinary folder: read-only, no sync state. `--latest` takes the newest push of each host.
 | `mysync tui` | A full-screen terminal interface for this folder: every file's status, sync with live progress, conflicts, push one item to another share. See [Using the terminal interface](#using-the-terminal-interface-mysync-tui).
@@ -328,6 +331,10 @@ Options for `clone`: `--force`, to clone into a folder that already has files. T
 > **Changed in 0.17:** new shares (`mysync init`, `mysync push --create`) are [compressed](#compression) by default; `--no-compress` opts out. `--compress` still works but does nothing (it only warns), so existing scripts keep running. Every machine needs mysync 0.7.5 or later to use a new share: older ones refuse it with "upgrade mysync". Existing shares are left as they were.
 
 Options for `resolve`: `--all`, `-n, --dry-run`.
+
+Options for `notes`: `--limit <n>`, `--all`; `notes add`: `--file <path>`; every `notes` command: `--share <name|id>`. See [Notes](#notes).
+
+Options for `kv set`: `--file <path>`, `--exact`; `kv export`: `--format dotenv|shell|powershell|json`; every `kv` command: `--share <name|id>`. See [Key/value pairs](#keyvalue-pairs).
 
 Options for `push`: `--updated-since <duration|time|last>`, `--include <pattern>`, `--exclude <pattern>` (both repeatable), `--max-size <size>`, `--host <name>`, `--create`, `--no-compress` (with `--create`), `--no-info`, `-n, --dry-run`, `--force`. See [Collecting from servers](#collecting-from-servers).
 
@@ -432,6 +439,142 @@ mysync resolve --all --keep remote              # every open conflict at once
 - you make both sides identical;
 - you put your file back as it was, and the share's version then downloads.
 
+## Notes
+
+Notes are short messages on a share that everyone using it can read: "deployed 1.4 to staging", "web01's disk is nearly full", "don't touch config/ until Friday". They live beside the share's files, not in them: adding or deleting one makes no new revision, and `sync`, `status` and `clone` never see them.
+
+```bash
+mysync notes add "Deployed 1.4 to staging"         # in the share's folder
+mysync notes                                       # the newest 20, newest first
+#   7c1e9a42  usman@DEV-LAPTOP  2 minutes ago  Deployed 1.4 to staging
+#   0b3f55d0  ali@SERVER01      3 hours ago    Rollback plan:
+mysync notes show 0b3f                             # one note in full (its short ID, or at least 4 digits of it)
+mysync notes delete 0b3f55d0                       # gone for everyone, at once
+```
+
+| Command | What it does |
+| --- | --- |
+| `mysync notes [--limit <n>] [--all]` | The newest notes (20 unless `--limit`; `--all` for every one): short ID, author, age and first line. |
+| `mysync notes add [<text>]` | Add a note: the text as an argument, piped in (or `-`), or `--file <path>`. |
+| `mysync notes show <id>` | One note in full. When its output goes to a file or a pipe, only the text. |
+| `mysync notes delete <id>` | Delete a note for everyone. There is no undo. |
+
+**Longer notes:** pipe them in, or use `--file`. Line endings become `\n`, and blank lines at the start and white space at the end are dropped.
+
+```bash
+# bash, zsh
+printf 'Rollback plan:\n  1. stop web01\n  2. restore the backup\n' | mysync notes add
+mysync notes add --file rollback.txt
+```
+
+```powershell
+# PowerShell (in Windows PowerShell 5.1, first: $OutputEncoding = [Text.UTF8Encoding]::new())
+"Rollback plan:`n  1. stop web01" | mysync notes add
+mysync notes add --file rollback.txt
+```
+
+```bat
+:: cmd
+type rollback.txt | mysync notes add
+```
+
+**From anywhere:** every `notes` command takes `--share <name|id>`, so a server that never cloned the share can leave a note: `mysync notes add "web01 patched" --share app-config`.
+
+**Limits and what to expect:**
+
+- At most 16 KiB of text. Text only: no control characters (other than line breaks and tabs), no files.
+- Notes can't be edited, only deleted and added again.
+- **Nobody is notified.** People see a note when they look: `mysync notes`, `mysync info`, or the header of `mysync tui`.
+- Times come from the clock of the machine that wrote the note, so notes from a machine whose clock is off are out of order.
+- Anyone with the storage credentials can read, add and delete every note.
+
+## Key/value pairs
+
+Each share can hold key/value pairs: settings and secrets the team needs next to the files (a database password, an API key, a certificate). One value per key; setting a key again replaces it (last writer wins).
+
+```bash
+mysync kv set DB_HOST db.internal                  # a value as an argument (not for secrets: it ends up in your shell history)
+printf '%s' "$NEW_PASSWORD" | mysync kv set DB_PASSWORD    # piped in: the safer way
+mysync kv set TLS_CERT --file cert.pem --exact     # from a file, every byte kept
+mysync kv                                          # the keys and when each was set; never a value
+#   DB_HOST      2 minutes ago
+#   DB_PASSWORD  just now
+#   TLS_CERT     just now
+mysync kv get DB_PASSWORD                          # the value, and nothing else
+mysync kv delete DB_HOST
+mysync kv export                                   # every pair, as a .env file
+```
+
+| Command | What it does |
+| --- | --- |
+| `mysync kv` | The share's keys and when each was set. Never a value. |
+| `mysync kv set <key> [<value>]` | Set a key: the value as an argument, piped in (or `-`), or `--file <path>`. |
+| `mysync kv get <key>` | Print the value. To a file or a pipe, exactly its bytes; on a terminal, with a newline after it. |
+| `mysync kv delete <key>` | Delete a key for everyone. |
+| `mysync kv export [--format dotenv\|shell\|powershell\|json]` | Print every pair in that format (`dotenv` by default). |
+
+All of them take `--share <name|id>`, to use a share from a folder that isn't its clone.
+
+**Keys** start with a letter or `_`, then up to 127 letters, digits, `_`, `.` or `-`. They're case-sensitive, but a key that differs from an existing one only by case is refused (exit 4): Windows can't hold both as environment variables. Keys with `.` or `-` aren't valid environment variable names, so `dotenv`, `shell` and `powershell` leave them out (with a warning on stderr); `json` includes them.
+
+**Values** are UTF-8 text, at most 64 KiB, and may be empty. A value given as an argument is stored exactly. A piped one or one from `--file` loses its trailing line endings (and the spaces before them), so `echo secret | mysync kv set K` stores `secret`. `--exact` keeps every byte.
+
+**Using the values:**
+
+```bash
+# bash, zsh: into this shell
+eval "$(mysync kv export --format shell)"
+# one value
+export DB_PASSWORD="$(mysync kv get DB_PASSWORD)"
+# a .env file (for Docker, docker compose, or any dotenv library)
+mysync kv export > .env
+```
+
+```powershell
+# PowerShell: into this session
+mysync kv export --format powershell | Invoke-Expression
+$env:DB_PASSWORD = mysync kv get DB_PASSWORD
+```
+
+From a program, run mysync and read its output: `mysync kv get <key>` for one value (its stdout is exactly the value), `mysync kv export --format json` for all of them (one JSON object, key to value).
+
+```csharp
+// .NET
+using System.Diagnostics;
+var start = new ProcessStartInfo("mysync", "kv get DB_PASSWORD") { RedirectStandardOutput = true };
+using var process = Process.Start(start)!;
+string password = process.StandardOutput.ReadToEnd();
+process.WaitForExit();
+if (process.ExitCode != 0) throw new InvalidOperationException("mysync kv get failed");
+```
+
+```python
+# Python
+import json, subprocess
+values = json.loads(subprocess.run(["mysync", "kv", "export", "--format", "json"], check=True, capture_output=True, text=True).stdout)
+password = values["DB_PASSWORD"]
+```
+
+```js
+// Node
+const { execFileSync } = require("node:child_process");
+const password = execFileSync("mysync", ["kv", "get", "DB_PASSWORD"], { encoding: "utf8" });
+```
+
+Run them in the share's folder, or add `--share <name>`. They need the same storage settings as every other mysync command.
+
+> [!WARNING]
+> **What this is not: a secrets vault.**
+>
+> - **Values are stored as plain text** in your storage account or bucket. Azure and AWS encrypt it at rest, but anyone who can read the storage can read every value.
+> - **Anyone with the storage credentials** (the connection string, or the AWS keys) can read and change every value of every share. There are no per-key or per-person permissions.
+> - **There is no encryption, history or audit** in mysync: nothing records who read a value, and a replaced value is gone from mysync's point of view.
+> - **To remove someone's access,** rotate the storage credentials **and** the secrets themselves: they may have copied the values.
+> - **With blob versioning or soft delete** (Azure) or **bucket versioning** (S3) turned on, old values stay recoverable in storage after a `set` or `delete`, until the retention ends.
+> - **Prefer the pipe or `--file` over an argument** for a secret: an argument ends up in your shell history and is visible to other users' process lists.
+>
+> If you need any of these, use a real secrets manager (Azure Key Vault, AWS Secrets Manager, 1Password, Vault) and keep only non-secret settings here.
+
 ## Deleting a share
 
 When the work is done, for example to remove sensitive data from the storage account:
@@ -441,13 +584,13 @@ mysync delete --yes                    # in the share's folder
 mysync delete <shareId> --yes          # or from anywhere
 ```
 
-- **Everything is removed from storage:** every stored file and the share's history, and every [publication](#publishing-a-share) of it first. What stays is a small marker saying who deleted the share and when.
+- **Everything is removed from storage:** every stored file and the share's history, its [notes](#notes) and [key/value pairs](#keyvalue-pairs), and every [publication](#publishing-a-share) of it first. What stays is a small marker saying who deleted the share and when.
 - **Publications need the publishing settings.** If the share has publications, set `MYSYNC_PUBLISH_CONNECTION_STRING` and `MYSYNC_PUBLISH_BASE_URL` first, or `delete` stops (exit code 2) before changing anything: otherwise the public copies would be left with no record of them.
 - **Other machines are told.** Their next `sync` (or `status`, `info`, `resolve`, `gc`) stops with "Share … was deleted by … on …" and exit code 8. **Their files are left alone**: whoever has a copy decides what to do with it. Running `mysync delete --yes` in such a folder removes its `.mysynctool`, making it an ordinary folder again.
 - **This folder keeps its files.** Its `.mysynctool` and `.mysynctool.log` are removed, so it's an ordinary folder again.
 - **Interrupted?** Run it again: it finishes the job.
 - `--yes` is required: deleting can't be undone, and mysync never asks.
-- **Soft delete and blob versioning:** if the storage account has either turned on, Azure keeps deleted data until its retention period ends. `mysync delete` warns when it finds such copies. Purge them in Azure, or turn those features off, if the data must be gone immediately. Clients older than 0.3 can't read the marker and stop with "upgrade mysync"; they don't delete anything either.
+- **Soft delete and blob versioning:** if the storage account has either turned on (or the S3 bucket has versioning), deleted data is kept until its retention period ends, old values of key/value pairs included. `mysync delete` warns when it finds such copies. Purge them in Azure, or turn those features off, if the data must be gone immediately. Clients older than 0.3 can't read the marker and stop with "upgrade mysync"; they don't delete anything either.
 
 ## Ignoring files
 
@@ -479,7 +622,7 @@ build/
 
 ## Using the terminal interface (`mysync tui`)
 
-`mysync tui` opens a full-screen interface for the folder you start it in: what every file's status is, and what the next sync would do with it. Sync with live progress bars, decide conflicts, push one file or folder to another share, and publish the share and manage its publications, all from the keyboard. It works wherever mysync works, including over SSH and on Windows servers through Remote Desktop.
+`mysync tui` opens a full-screen interface for the folder you start it in: what every file's status is, and what the next sync would do with it. Sync with live progress bars, decide conflicts, push one file or folder to another share, publish the share and manage its publications, and read and write the share's notes, all from the keyboard. It works wherever mysync works, including over SSH and on Windows servers through Remote Desktop.
 
 ```bash
 cd ~/work/app-config
@@ -488,7 +631,7 @@ mysync tui
 
 ```text
  mysync · app-config                                                         /home/usman/work/app-config
- share revision 42 · last changed by ali@SERVER01                             scanned 2 minutes ago
+ share revision 42 · last changed by ali@SERVER01 · 3 notes                   scanned 2 minutes ago
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   ↑ 2 to upload 9.8 KB    ↓ 2 to download 1.3 MB    − 2 to delete    ! 1 conflict    1 skipped
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -505,13 +648,14 @@ mysync tui
 
 - **In a folder that's already a share,** it opens straight away and rescans once. Nothing else happens until you press a key: no background syncing, no watching.
 - **In a folder that isn't a share,** it stops (exit 4) and says to run `mysync init` (a new share: your files then show as "new here", and the first `s` uploads them) or `mysync clone <name>` (an existing one) first.
-- **Keys:** `↑` `↓` (or `k` `j`) move, `→` / `Enter` open a folder, `←` closes it; `r` rescans; `s` syncs; `p` pushes the highlighted file or folder to another share; `P` shows the publications; `c` shows the conflicts (`m` keeps yours, `t` keeps theirs, `M` / `T` for all of them, `d` shows the diff); `f` / `1`–`6` filter the list; `/` searches; `?` lists every key; `Esc` goes back or cancels a running job; `q` quits. Ctrl+C cancels a running job (a second one quits).
+- **Keys:** `↑` `↓` (or `k` `j`) move, `→` / `Enter` open a folder, `←` closes it; `r` rescans; `s` syncs; `p` pushes the highlighted file or folder to another share; `P` shows the publications; `n` shows the notes; `c` shows the conflicts (`m` keeps yours, `t` keeps theirs, `M` / `T` for all of them, `d` shows the diff); `f` / `1`–`6` filter the list; `/` searches; `?` lists every key; `Esc` goes back or cancels a running job; `q` quits. Ctrl+C cancels a running job (a second one quits).
 - **Conflicts** the rescan finds are decided after a sync has recorded them (the sync leaves them as they are), exactly as with `mysync resolve`.
 - **Push** (`p`) sends a copy of one item to another share, as `mysync push` does; nothing here or in this folder's share changes.
 - **Publications** (`P`) lists the share's publications, newest first, as `mysync publications` does: title, status, revision, size and age, and the highlighted one's link. `n` publishes a public, read-only copy of the share as it is in the share now, as `mysync publish` does (see [Publishing](#publishing-a-share), with the same settings): type a title or keep the folder's name, then `Enter`; the dialog says how many changes here aren't synced yet (they won't be in it). When it's up, the link and the download commands are shown to copy. `Enter` shows them again for any publication, and `u` takes one down (after `y`), as `mysync unpublish` does: its link stops working at once.
+- **Notes** (`n`): the share's [notes](#notes), newest first, with the highlighted one's full text below. `a` adds one (one line, up to 500 characters; for longer ones use `mysync notes add`), `d` deletes the highlighted one (after `y`), `PgUp` / `PgDn` scroll a long note, `r` reads them again, `Esc` goes back. The header says how many there are and how new the newest is, when there's room. Notes are read when you open the screen and at each rescan; nothing is fetched in the background.
 - **Window size:** at least 80 × 24. Below 100 columns the Details column is left out.
 - **`--ascii`** draws with plain ASCII symbols (it's automatic when the terminal's output isn't UTF-8); **`--no-color`** (or the `NO_COLOR` variable) drops colours: every status also has a word.
-- **Not in it, on purpose:** pull, publishing an older revision, delete, rename, gc and compression settings (use the commands); choosing another folder or share; push filters; the mouse; watching the folder for changes. A CLI `mysync sync` in the same folder still works while it's open; only one `mysync tui` can run per folder (exit 6 otherwise). It needs a real terminal: in scripts, use `mysync sync` (exit 2 otherwise).
+- **Not in it, on purpose:** [key/value pairs](#keyvalue-pairs) (their values are usually secrets, and a screen showing them is too easy to share; use `mysync kv`), pull, publishing an older revision, delete, rename, gc and compression settings (use the commands); choosing another folder or share; push filters; the mouse; watching the folder for changes. A CLI `mysync sync` in the same folder still works while it's open; only one `mysync tui` can run per folder (exit 6 otherwise). It needs a real terminal: in scripts, use `mysync sync` (exit 2 otherwise).
 
 ## Collecting from servers
 
@@ -751,13 +895,13 @@ With `--json`, every command prints exactly one JSON document on stdout, even wh
 | --- | --- |
 | 0 | Success |
 | 1 | Unexpected error (details with `--verbose`) |
-| 2 | Usage or configuration error (bad option, a removed form such as `sync <share>` or `sync --name`, `init` in a folder whose name makes no share name and no `--name`, missing or invalid environment variable, no AWS credentials, the wrong region for the bucket, this machine's clock too far off, `resolve` on a path not in conflict, the publishing account's static website is off, the S3 publishing bucket not public or publicly listable) |
+| 2 | Usage or configuration error (bad option, a removed form such as `sync <share>` or `sync --name`, `init` in a folder whose name makes no share name and no `--name`, missing or invalid environment variable, no AWS credentials, the wrong region for the bucket, this machine's clock too far off, `resolve` on a path not in conflict, a note or value that's empty, too long or not UTF-8 text, a note ID prefix that matches several notes, a key that isn't one, the publishing account's static website is off, the S3 publishing bucket not public or publicly listable) |
 | 3 | Finished, but conflicts are open (takes precedence over 9) |
-| 4 | Folder precondition failed: not empty, already a share, not a share, or an unsafe root; the name is taken; `update` can't replace this binary; `push` from a folder that already syncs with that share, or the share has a file where the host's folder would go; `pull` into a folder that syncs with that share, or local files in the way; `clone` into a file, into a folder inside a share, or a folder that can't be created |
+| 4 | Folder precondition failed: not empty, already a share, not a share, or an unsafe root; the name is taken; `kv set` of a key that differs from an existing one only by case; `update` can't replace this binary; `push` from a folder that already syncs with that share, or the share has a file where the host's folder would go; `pull` into a folder that syncs with that share, or local files in the way; `clone` into a file, into a folder inside a share, or a folder that can't be created |
 | 5 | Another machine kept committing; try again |
 | 6 | Another mysync is working in this folder (or another `mysync tui` is open there) |
 | 7 | The mass-delete safety check stopped the sync |
-| 8 | Share not found, deleted, never finished, or no share has that name; the storage rejected the credentials (or an AWS session expired); no such release or publication; or a stored file uses an encoding this mysync can't read (upgrade mysync); `pull --latest` in a share with no pushed folders |
+| 8 | Share not found, deleted, never finished, or no share has that name; the storage rejected the credentials (or an AWS session expired); no such release or publication; or a stored file uses an encoding this mysync can't read (upgrade mysync); `pull --latest` in a share with no pushed folders; no such note or key |
 | 9 | Finished, but some paths were skipped (busy, unreadable, invalid name) |
 | 10 | Published, but the publication couldn't be opened from the internet (check `MYSYNC_PUBLISH_BASE_URL`) |
 | 130 | Cancelled (Ctrl+C) |
@@ -781,6 +925,7 @@ None of these is synced, and none contains credentials.
 - **Symlinks and junctions** are not synced (v1). They are skipped with a warning.
 - **The executable bit** syncs between Linux and macOS. Windows can't see it, so a Windows machine keeps what the share says and never strips it from a script.
 - **File contents are synced byte for byte.** No line-ending conversion, ever.
+- **Piping text into mysync from Windows PowerShell 5.1** (`notes add`, `kv set`): by default it sends text to other programs as ASCII, so every character beyond ASCII arrives as `?` (and with a code-page encoding set instead, mysync refuses the input as not UTF-8, exit 2). Run `$OutputEncoding = [Text.UTF8Encoding]::new()` first, or use `--file`. PowerShell 7 sends UTF-8; cmd passes a file's bytes through as they are.
 - **File names are Unicode-normalized (NFC)**, so a name typed on a Mac matches the same name typed on Windows or Linux.
 
 ## Limits (v1)

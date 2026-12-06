@@ -31,6 +31,8 @@ public static class DependencyInjection
 
         services.TryAddSingleton<IShareStore, AzureBlobShareStore>();
         services.TryAddSingleton<IAliasStore, AzureAliasStore>();
+        services.TryAddSingleton<INoteStore, AzureNoteStore>();
+        services.TryAddSingleton<IKeyValueStore, AzureKeyValueStore>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

@@ -3,6 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Conflicts.Resolve;
+using MySync.Application.Notes.Add;
+using MySync.Application.Notes.Delete;
+using MySync.Application.Notes.List;
 using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Publishing.Unpublish;
@@ -62,6 +65,18 @@ public interface IFolderSession : IAsyncDisposable
 
     /// <summary>The share's publications, as <c>mysync publications</c> lists them (read-only; allowed while a job runs).</summary>
     Task<Result<PublicationListResponse>> ListPublicationsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every note on this folder's share, newest first (<c>mysync notes --all</c>). Not a job: notes
+    /// never touch the folder, the manifest or <c>.mysynctool</c>, so it is allowed while a job runs.
+    /// </summary>
+    Task<Result<NoteListResponse>> ListNotesAsync(CancellationToken cancellationToken);
+
+    /// <summary><c>mysync notes add</c> on this folder's share. Not a job (allowed while one runs); no rescan follows.</summary>
+    Task<Result<AddNoteResponse>> AddNoteAsync(string text, CancellationToken cancellationToken);
+
+    /// <summary><c>mysync notes delete</c> on this folder's share, by full or short ID. Not a job; no rescan follows.</summary>
+    Task<Result<DeleteNoteResponse>> DeleteNoteAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>The <c>diff</c> of one path (read-only; allowed while a job runs).</summary>
     Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken);
@@ -207,6 +222,25 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IQueryHandler<ListPublicationsQuery, PublicationListResponse>>()
             .Handle(new ListPublicationsQuery(), cancellationToken);
+    }
+
+    public async Task<Result<NoteListResponse>> ListNotesAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IQueryHandler<ListNotesQuery, NoteListResponse>>()
+            .Handle(new ListNotesQuery(), cancellationToken);
+    }
+
+    public Task<Result<AddNoteResponse>> AddNoteAsync(string text, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return SendAsync<AddNoteCommand, AddNoteResponse>(new AddNoteCommand(null, text), cancellationToken);
+    }
+
+    public Task<Result<DeleteNoteResponse>> DeleteNoteAsync(string id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return SendAsync<DeleteNoteCommand, DeleteNoteResponse>(new DeleteNoteCommand(null, id), cancellationToken);
     }
 
     public async Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken)

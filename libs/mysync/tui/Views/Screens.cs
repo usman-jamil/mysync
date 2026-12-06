@@ -14,7 +14,7 @@ namespace MySync.Tui.Views;
 /// Every screen as a pure function of the state (CLAUDE.md §10d): <c>Render(state) → Frame</c>.
 /// Views never talk to the terminal, and the list draws only the rows in its viewport.
 /// </summary>
-public static class Screens
+public static partial class Screens
 {
     private const int StatusWidth = 22;
     private const int SizeWidth = 8;
@@ -53,6 +53,9 @@ public static class Screens
                 case Screen.Publications:
                     PublicationsScreen(frame, state);
                     break;
+                case Screen.Notes:
+                    NotesScreen(frame, state);
+                    break;
                 default:
                     Main(frame, state);
                     break;
@@ -89,9 +92,6 @@ public static class Screens
         int room = state.Width - x - 3;
         RightAligned(frame, 0, Rendering.Text.FitLeft(state.Options.FolderPath, room, symbols.Ellipsis), new Style(Role.Muted));
 
-        string left = status is null
-            ? "reading the share…"
-            : $"share revision {status.HeadRevision} {symbols.Dot} last changed by {status.HeadUpdatedBy ?? "?"}";
         string right = state.Running?.Kind switch
         {
             JobKind.Rescan => "scanning…",
@@ -103,6 +103,15 @@ public static class Screens
             _ => state.ScannedAt is { } at ? $"scanned {Rendering.Text.Ago(at, state.Now)}" : string.Empty,
         };
         int rightWidth = Rendering.Text.Width(right);
+        int leftRoom = state.Width - rightWidth - 4;
+        string left = status is null
+            ? "reading the share…"
+            : $"share revision {status.HeadRevision} {symbols.Dot} last changed by {status.HeadUpdatedBy ?? "?"}";
+        if (status is not null)
+        {
+            left += NotesSummary(state, leftRoom - Rendering.Text.Width(left));
+        }
+
         frame.Put(1, 1, Rendering.Text.Fit(left, state.Width - rightWidth - 4, symbols.Ellipsis), new Style(Role.Muted));
         RightAligned(frame, 1, right, new Style(Role.Muted));
         Rule(frame, state, 2);
@@ -158,6 +167,7 @@ public static class Screens
             ("p", "Push"),
             ("P", "Publish"), // the publications screen: publish, links, unpublish
             ("c", "Conflicts"),
+            ("n", "Notes"),
             ("q", "Quit"),
             ("f", "Filter"), // dropped first when the bar is too narrow; ? lists it
         ]);
@@ -735,6 +745,7 @@ public static class Screens
         {
             PushDialog push => PushLines(state, push),
             PublishDialog publish => PublishLines(state, publish),
+            NoteDialog note => NoteDialogLines(state, note),
             PublishedDialog published => PublishedLines(published, width - 4),
             PublicationLinkDialog link => PublicationLinkLines(link, state, width - 4),
             ConfirmDialog confirm => ConfirmLines(confirm),
@@ -926,6 +937,7 @@ public static class Screens
             ("p", "push the highlighted item to another share"),
             ("P", "publications: n publish, Enter link, u unpublish"),
             ("c", "conflicts: m / t keep mine / theirs, d diff"),
+            ("n", "notes: a add, d delete, PgUp PgDn scroll"),
             ("f F  1-6", "next / previous filter, or pick one"),
             ("/", "search by name"),
             ("Esc", "close, go back, clear the search, cancel a job"),

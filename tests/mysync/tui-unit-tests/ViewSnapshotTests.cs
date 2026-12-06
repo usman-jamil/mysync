@@ -84,8 +84,21 @@ public class ViewSnapshotTests
         ["publication-link"] = (w, h, a) => Press(PublicationsScreen(w, h, a), Key(KeyCode.Enter)).State,
         ["confirm-unpublish"] = (w, h, a) => Press(PublicationsScreen(w, h, a), KeyInput.Of('u')).State,
         ["published"] = (w, h, a) => Apply(Publishing(w, h, a), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication())))),
+        ["main-with-notes"] = (w, h, a) => Press(NotesScreen(w, h, a), Key(KeyCode.Escape)).State,
+        ["notes"] = (w, h, a) => NotesScreen(w, h, a),
+        ["notes-second-selected"] = (w, h, a) => Press(NotesScreen(w, h, a), KeyInput.Of('j')).State,
+        ["notes-long-scrolled"] = (w, h, a) => Press(NotesScreen(w, h, a, NoteOf(9, LongNote(), 5)), Key(KeyCode.PageDown)).State,
+        ["notes-empty"] = (w, h, a) => Apply(Press(MainScreen(w, h, a), KeyInput.Of('n')).State, new NotesLoaded(NoteList(), null)),
+        ["notes-loading"] = (w, h, a) => Press(MainScreen(w, h, a), KeyInput.Of('n')).State,
+        ["notes-error"] = (w, h, a) => Apply(Press(MainScreen(w, h, a), KeyInput.Of('n')).State, new NotesLoaded(null, StorageErrors.Unreachable)),
+        ["note-dialog"] = (w, h, a) => Type(Press(NotesScreen(w, h, a), KeyInput.Of('a')).State, "Rotated the staging keys again").State,
+        ["note-dialog-empty"] = (w, h, a) => Press(NotesScreen(w, h, a), KeyInput.Of('a'), Key(KeyCode.Enter)).State,
+        ["confirm-delete-note"] = (w, h, a) => Press(NotesScreen(w, h, a), KeyInput.Of('d')).State,
         ["published-unverified"] = (w, h, a) => Apply(Publishing(w, h, a), new SessionMsg(new JobFinished(SessionJob.Publish, new JobResult(Publish: Publication(verified: false))))),
     };
+
+    private static string LongNote() =>
+        string.Join('\n', Enumerable.Range(1, 40).Select(i => $"Step {i}: check the service on web{i:00} and write down what it reports before restarting it."));
 
     private static TuiState Select(TuiState state, string path) =>
         state with { Selected = state.Rows.IndexOf(state.Rows.First(row => row.Path == path)) };

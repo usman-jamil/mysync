@@ -104,6 +104,12 @@ public sealed record FolderStatus(
     ImmutableSortedDictionary<SharePath, HashCacheEntry> HashCache,
     IReadOnlyCollection<string>? RecordedConflicts = null)
 {
+    /// <summary>The share's notes (CLAUDE.md §10e), from the listing during the rescan; <c>null</c> if it couldn't be read.</summary>
+    public int? NoteCount { get; init; }
+
+    /// <summary>When the newest note was written; <c>null</c> without notes or when unknown.</summary>
+    public DateTimeOffset? NewestNoteUtc { get; init; }
+
     /// <summary>Whether a sync has recorded this conflict, so <c>resolve</c> can decide it.</summary>
     public bool IsRecorded(string path) => RecordedConflicts?.Contains(path) == true;
 

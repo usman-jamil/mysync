@@ -58,7 +58,35 @@ internal static class S3Stores
         Prefixes.AddOrUpdate(store, keyPrefix);
         return store;
     }
+    public static INoteSerializer NoteSerializer { get; } = Infrastructure.GetRequiredService<INoteSerializer>();
+
+    public static IKeyValueSerializer KeyValueSerializer { get; } = Infrastructure.GetRequiredService<IKeyValueSerializer>();
+
+    public static S3NoteStore NoteStore(S3TestStorage storage)
+    {
+        string keyPrefix = S3TestStorage.NewKeyPrefix();
+        S3NoteStore store = new(Connection(storage, keyPrefix, settings: null, logger: null), NoteSerializer, TimeProvider.System, logger: null);
+        Prefixes.AddOrUpdate(store, keyPrefix);
+        return store;
+    }
+
+    public static S3KeyValueStore KeyValueStore(S3TestStorage storage, ILogger? logger = null)
+    {
+        string keyPrefix = S3TestStorage.NewKeyPrefix();
+        S3KeyValueStore store = new(Connection(storage, keyPrefix, settings: null, logger), KeyValueSerializer, TimeProvider.System, logger);
+        Prefixes.AddOrUpdate(store, keyPrefix);
+        return store;
+    }
 #pragma warning restore CA2000
+
+    /// <summary>Writes raw bytes at a layout name under the store's key prefix, as another tool could.</summary>
+    public static async Task PlantAsync(S3TestStorage storage, object store, string blobName, byte[] bytes)
+    {
+        using AmazonS3Client client = storage.Client();
+        await client.PutObjectAsync(
+            new Amazon.S3.Model.PutObjectRequest { BucketName = storage.Bucket, Key = PrefixOf(store) + blobName, InputStream = new MemoryStream(bytes) },
+            TestContext.Current.CancellationToken);
+    }
 
     /// <summary>The key prefix a store from here writes under.</summary>
     public static string PrefixOf(object store) => Prefixes.TryGetValue(store, out string? prefix) ? prefix : throw new ArgumentException("Not a store from S3Stores.", nameof(store));

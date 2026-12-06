@@ -25,7 +25,7 @@ namespace MySync.Tui.Update;
 /// The interface's logic (CLAUDE.md §10d): <c>Update(state, msg) → (state, effects)</c>. Pure: no
 /// I/O, no clock, no terminal. Every key on every screen, the dialogs, and the session's events.
 /// </summary>
-public static class TuiUpdate
+public static partial class TuiUpdate
 {
     private const int MaxActivity = 200;
 
@@ -56,6 +56,9 @@ public static class TuiUpdate
             SessionMsg session => OnSessionMsg(state, session.Event),
             DiffLoaded loaded => (OnDiffLoaded(state, loaded), None),
             PublicationsLoaded loaded => (OnPublicationsLoaded(state, loaded), None),
+            NotesLoaded loaded => (OnNotesLoaded(state, loaded), None),
+            NoteAdded added => OnNoteAdded(state, added),
+            NoteDeleted deleted => OnNoteDeleted(state, deleted),
             Refused refused => (Refuse(state, refused.Error), None),
             LogLine line => (Note(state, line.Text, Role.Conflict), None),
             _ => (state, None),
@@ -96,6 +99,7 @@ public static class TuiUpdate
             Screen.Conflicts => OnConflictsKey(state, key),
             Screen.Diff => OnDiffKey(state, key),
             Screen.Publications => OnPublicationsKey(state, key),
+            Screen.Notes => OnNotesKey(state, key),
             _ => OnMainKey(state, key),
         };
     }
@@ -194,6 +198,7 @@ public static class TuiUpdate
             's' => StartSync(state),
             'p' => (OpenPush(state), None),
             'P' => OpenPublications(state),
+            'n' => OpenNotes(state),
             'c' => (state with { Screen = Screen.Conflicts, ConflictIndex = 0, Banner = null }, None),
             'f' => (WithFilter(state, (ListFilter)(((int)state.Filter + 1) % 6)), None),
             'F' => (WithFilter(state, (ListFilter)(((int)state.Filter + 5) % 6)), None),
@@ -499,6 +504,7 @@ public static class TuiUpdate
     {
         PushDialog push => OnPushKey(state, push, key),
         PublishDialog publish => OnPublishKey(state, publish, key),
+        NoteDialog note => OnNoteDialogKey(state, note, key),
         ConfirmDialog confirm => OnConfirmKey(state, confirm, key),
         _ => key.Code == KeyCode.Escape || key.Is('?') || key.Is('q') ? (state with { Dialog = null }, None) : (state, None),
     };
@@ -595,6 +601,8 @@ public static class TuiUpdate
             ConfirmKind.Unpublish when confirm.Target is { } id && !state.IsBusy =>
                 (closed with { Running = new SessionJob(JobKind.Unpublish, "unpublish", PublishId: id) }, [new StartUnpublish(id)]),
             ConfirmKind.Unpublish => (Busy(closed), None),
+            ConfirmKind.DeleteNote when confirm.Target is { } noteId =>
+                (closed with { Banner = new Banner("Deleting the note…", Role.Muted) }, [new DeleteNote(noteId)]),
             _ => (closed, [new CancelJob(), new Quit(0)]),
         };
     }
@@ -688,7 +696,7 @@ public static class TuiUpdate
         if (result.Status is { } status)
         {
             ImmutableArray<string> before = state.Status?.Warnings ?? [];
-            TuiState scanned = WithRows(done with { Status = status, Summary = StatusSummary.Of(status), ScannedAt = state.Now, Problem = null });
+            TuiState scanned = WithRows(done with { Status = status, Summary = StatusSummary.Of(status), ScannedAt = state.Now, Problem = null, NoteCount = status.NoteCount, NewestNoteUtc = status.NewestNoteUtc });
             scanned = scanned with { ConflictIndex = Math.Clamp(scanned.ConflictIndex, 0, Math.Max(0, scanned.Summary.ConflictCount - 1)) };
             foreach (string warning in status.Warnings.Where(warning => !before.Contains(warning)))
             {

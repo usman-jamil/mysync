@@ -1,4 +1,7 @@
 using MySync.Application.Abstractions.Progress;
+using MySync.Application.Notes.Add;
+using MySync.Application.Notes.Delete;
+using MySync.Application.Notes.List;
 using MySync.Application.Session;
 using MySync.Application.Shares.Init;
 using MySync.Application.Sync.Run;
@@ -74,6 +77,109 @@ public class FolderSessionTests
         b.Session.Status.ShouldBe(status);
         b.State.Saves.ShouldBe(saves);
         world.Store.Writes.ShouldBe(writes);
+    }
+
+    [Fact]
+    public async Task ARescan_Should_CountTheSharesNotes_FromOneListing()
+    {
+        (SyncWorld world, Machine laptop, Machine b, _) = await Setup();
+        FolderStatus none = (await RunAsync(b.Session, session => session.Rescan())).OfType<JobFinished>().Single().Result.Status!;
+        none.NoteCount.ShouldBe(0);
+        none.NewestNoteUtc.ShouldBeNull();
+
+        await laptop.SendAsync<AddNoteCommand, AddNoteResponse>(new AddNoteCommand(null, "first"));
+        world.Clock.Advance(TimeSpan.FromMinutes(5));
+        Domain.Notes.Note newest = (await laptop.SendAsync<AddNoteCommand, AddNoteResponse>(new AddNoteCommand(null, "second"))).ShouldSucceed().Note;
+        world.Notes.Operations.Clear();
+
+        FolderStatus status = (await RunAsync(b.Session, session => session.Rescan())).OfType<JobFinished>().Single().Result.Status!;
+
+        status.NoteCount.ShouldBe(2);
+        status.NewestNoteUtc.ShouldBe(newest.CreatedUtc);
+        world.Notes.Operations.ShouldBe(["list"]); // the IDs alone: no note is downloaded for the count
+    }
+
+    [Fact]
+    public async Task ANoteListingThatFails_Should_LeaveTheCountUnknown_AndTheRescanSucceed()
+    {
+        (SyncWorld world, _, Machine b, _) = await Setup();
+        world.Notes.ListFailure = Domain.Storage.StorageErrors.Unreachable;
+
+        List<SessionEvent> events = await RunAsync(b.Session, session => session.Rescan());
+
+        Jobs(events).ShouldBe(["started rescan", "finished rescan"]);
+        FolderStatus status = events.OfType<JobFinished>().Single().Result.Status!;
+        status.NoteCount.ShouldBeNull();
+        status.NewestNoteUtc.ShouldBeNull();
+        status.Entries.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Notes_Should_BeListedAddedAndDeleted_WithoutAJob_OrAnythingWrittenToTheFolder()
+    {
+        (SyncWorld world, Machine laptop, Machine b, ShareId shareId) = await Setup();
+        await laptop.SendAsync<AddNoteCommand, AddNoteResponse>(new AddNoteCommand(null, "from the laptop"));
+        int saves = b.State.Saves;
+        int writes = world.Store.Writes;
+
+        world.Clock.Advance(TimeSpan.FromMinutes(1));
+        AddNoteResponse added = (await b.Session.AddNoteAsync("from B\nsecond line", SyncWorld.Ct)).ShouldSucceed();
+        added.Note.Author.ShouldBe("ali@SERVER01");
+        added.Note.Text.ShouldBe("from B\nsecond line");
+
+        NoteListResponse listed = (await b.Session.ListNotesAsync(SyncWorld.Ct)).ShouldSucceed();
+        listed.ShareId.ShouldBe(shareId);
+        listed.Notes.Select(note => note.Text).ShouldBe(["from B\nsecond line", "from the laptop"]); // newest first
+
+        DeleteNoteResponse deleted = (await b.Session.DeleteNoteAsync(added.Note.Id.Value, SyncWorld.Ct)).ShouldSucceed();
+        deleted.Id.ShouldBe(added.Note.Id);
+        (await b.Session.ListNotesAsync(SyncWorld.Ct)).ShouldSucceed().Notes.Select(note => note.Text).ShouldBe(["from the laptop"]);
+
+        b.Session.TryReadEvent(out _).ShouldBeFalse(); // no job, no events
+        b.State.Saves.ShouldBe(saves);
+        world.Store.Writes.ShouldBe(writes);
+        (await world.HeadAsync(shareId)).Entries.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Notes_Should_WorkWhileAJobRuns()
+    {
+        (_, Machine laptop, Machine b, _) = await Setup();
+        laptop.Folder.WriteFile("big.bin", "big");
+        (await laptop.SyncAsync()).ShouldSucceed();
+        using ManualResetEventSlim placing = new();
+        using ManualResetEventSlim release = new();
+        b.Folder.OnOperation = (operation, _) =>
+        {
+            if (operation == MySync.Testing.FolderOperation.PlaceStagedFile)
+            {
+                placing.Set();
+                release.Wait(TimeSpan.FromSeconds(10), SyncWorld.Ct);
+            }
+
+            return null;
+        };
+
+        b.Session.Sync().IsSuccess.ShouldBeTrue();
+        placing.Wait(TimeSpan.FromSeconds(10), SyncWorld.Ct).ShouldBeTrue();
+
+        // The sync is held mid-download; notes don't wait for it.
+        b.Session.Running.ShouldNotBeNull();
+        (await b.Session.AddNoteAsync("while syncing", SyncWorld.Ct)).ShouldSucceed();
+        (await b.Session.ListNotesAsync(SyncWorld.Ct)).ShouldSucceed().Total.ShouldBe(1);
+
+        release.Set();
+        await b.Session.WhenIdleAsync();
+        b.Folder.ReadText("big.bin").ShouldBe("big");
+    }
+
+    [Fact]
+    public async Task NoteFailures_Should_ComeBackAsErrors()
+    {
+        (_, _, Machine b, _) = await Setup();
+
+        (await b.Session.AddNoteAsync("   ", SyncWorld.Ct)).Error.Code.ShouldBe("Notes.Empty");
+        (await b.Session.DeleteNoteAsync("deadbeef", SyncWorld.Ct)).Error.Code.ShouldBe("Notes.NotFound");
     }
 
     [Fact]

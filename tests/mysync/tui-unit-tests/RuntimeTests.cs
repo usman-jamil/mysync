@@ -38,6 +38,48 @@ public class RuntimeTests
     }
 
     [Fact]
+    public async Task Notes_Should_BeReadAddedAndDeleted_FromTheInterface()
+    {
+        (TuiWorld world, TuiMachine laptop, TuiMachine b, ShareId shareId) = await Setup();
+        Domain.Notes.Note fromLaptop = await laptop.AddNoteAsync("Staging keys rotated, see the wiki");
+
+        ScriptedTerminal terminal = new ScriptedTerminal()
+            .WaitFor("scanned")
+            .WaitFor("· 1 note")
+            .Press('n')
+            .WaitFor("Staging keys rotated, see the wiki")
+            .Press('a')
+            .WaitFor("Add a note")
+            .Type("B was here")
+            .Press(KeyCode.Enter)
+            .WaitFor("Added note")
+            .WaitFor("2 notes on app-config")
+            .Press('d')
+            .WaitFor("\"B was here\" by ali@APP-SRV-02")
+            .Press('y')
+            .WaitFor("Deleted note")
+            .WaitFor("1 note on app-config")
+            .Press(KeyCode.Escape)
+            .Press('q');
+
+        int exit = await b.Runtime(terminal).RunAsync(Ct);
+
+        exit.ShouldBe(0);
+        terminal.IsShowing.ShouldBeFalse();
+
+        // B's note came and went; the laptop's is untouched, and nothing about the folder changed.
+        List<Domain.Notes.NoteId> left = [];
+        await foreach (SharedKernel.Result<Domain.Notes.NoteId> id in world.Notes.ListIdsAsync(shareId, Ct))
+        {
+            left.Add(id.Value);
+        }
+
+        left.ShouldBe([fromLaptop.Id]);
+        world.Notes.Operations.Count(op => op.StartsWith("create", StringComparison.OrdinalIgnoreCase)).ShouldBe(2);
+        b.Folder.ReadText("deploy/deploy.ps1").ShouldBe("deploy v2 (b)");
+    }
+
+    [Fact]
     public async Task AWholeSession_Should_Rescan_Sync_Resolve_Push_AndQuit()
     {
         (TuiWorld world, TuiMachine laptop, TuiMachine b, ShareId shareId) = await Setup();

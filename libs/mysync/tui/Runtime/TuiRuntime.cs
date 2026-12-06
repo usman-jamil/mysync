@@ -215,6 +215,15 @@ public sealed class TuiRuntime(
                 case LoadPublications:
                     _ = LoadPublicationsAsync();
                     break;
+                case LoadNotes:
+                    _ = LoadNotesAsync();
+                    break;
+                case AddNote add:
+                    _ = AddNoteAsync(add.Text);
+                    break;
+                case DeleteNote delete:
+                    _ = DeleteNoteAsync(delete.Id);
+                    break;
                 case CancelJob:
                     session.Cancel();
                     break;
@@ -241,6 +250,24 @@ public sealed class TuiRuntime(
     {
         Result<PublicationListResponse> listed = await session.ListPublicationsAsync(CancellationToken.None);
         _results.Writer.TryWrite(listed.IsSuccess ? new PublicationsLoaded(listed.Value, null) : new PublicationsLoaded(null, listed.Error));
+    }
+
+    private async Task LoadNotesAsync()
+    {
+        Result<MySync.Application.Notes.List.NoteListResponse> listed = await session.ListNotesAsync(CancellationToken.None);
+        _results.Writer.TryWrite(listed.IsSuccess ? new NotesLoaded(listed.Value, null) : new NotesLoaded(null, listed.Error));
+    }
+
+    private async Task AddNoteAsync(string text)
+    {
+        Result<MySync.Application.Notes.Add.AddNoteResponse> added = await session.AddNoteAsync(text, CancellationToken.None);
+        _results.Writer.TryWrite(added.IsSuccess ? new NoteAdded(added.Value, null) : new NoteAdded(null, added.Error));
+    }
+
+    private async Task DeleteNoteAsync(string id)
+    {
+        Result<MySync.Application.Notes.Delete.DeleteNoteResponse> deleted = await session.DeleteNoteAsync(id, CancellationToken.None);
+        _results.Writer.TryWrite(deleted.IsSuccess ? new NoteDeleted(deleted.Value, null) : new NoteDeleted(null, deleted.Error));
     }
 
     private async Task LoadDiffAsync(string path)

@@ -50,6 +50,10 @@ internal sealed class SyncWorld
     /// <summary>Share names, shared by every machine like the store.</summary>
     public InMemoryAliasStore Aliases { get; } = new();
 
+    public InMemoryNoteStore Notes { get; } = new();
+
+    public InMemoryKeyValueStore KeyValues { get; } = new();
+
     private int _names;
 
     /// <summary>A fresh, unused name, for tests that create shares without caring what they're called.</summary>
@@ -115,6 +119,8 @@ internal sealed class Machine
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<IShareStore>(world.Store);
         services.AddSingleton<IAliasStore>(world.Aliases);
+        services.AddSingleton<INoteStore>(world.Notes);
+        services.AddSingleton<IKeyValueStore>(world.KeyValues);
         services.AddSingleton<ILocalFolder>(folder);
         services.AddSingleton<IFileScanner>(folder);
         services.AddSingleton<ILocalSources>(Sources);
@@ -256,6 +262,14 @@ internal sealed class Machine
     /// <summary>Text of every file in the folder, by path.</summary>
     public IReadOnlyDictionary<string, string> Files() =>
         Folder.AllPaths.Where(path => !Folder.IsDirectory(path)).ToDictionary(path => path, Folder.ReadText, StringComparer.Ordinal);
+
+    /// <summary>Any command through the real handler and its decorators (notes, kv, …).</summary>
+    public Task<Result<TResponse>> SendAsync<TCommand, TResponse>(TCommand command)
+        where TCommand : ICommand<TResponse> => Send<TCommand, TResponse>(command);
+
+    /// <summary>Any query through the real handler and its decorators.</summary>
+    public Task<Result<TResponse>> AskAsync<TQuery, TResponse>(TQuery query)
+        where TQuery : IQuery<TResponse> => Query<TQuery, TResponse>(query);
 
     private static ShareReference? Reference(string? shareOrName) => shareOrName is null ? null : ShareReference.Parse(shareOrName).Value;
 

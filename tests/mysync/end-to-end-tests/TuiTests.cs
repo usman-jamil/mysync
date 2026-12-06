@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using MySync.Application.Notes.Add;
+using MySync.Application.Notes.List;
 using MySync.Application.Session;
 using MySync.Application.Sync.Pull;
 using MySync.Domain.Shares;
@@ -116,6 +118,49 @@ public abstract class TuiTests : IDisposable
         string folder = pulled.Selected.ShouldHaveSingleItem().LocalPath;
         _collector.Folder.ReadText($"{folder}/docs/runbook.md").ShouldBe("restart it\n");
         _collector.Folder.ReadText($"{folder}/docs/readme.md").ShouldBe("# readme\n");
+    }
+
+    [Fact]
+    public async Task TheNotesScreen_Should_ReadAddAndDeleteNotes_OnRealStorage()
+    {
+        _laptop.Folder.WriteFile("readme.md", "# readme\n");
+        string name = "tui-notes-" + Guid.NewGuid().ToString("N")[..8];
+        Ok(await _laptop.CreateNamedAsync(name));
+        Ok(await _server.CloneAsync(name));
+        Ok(await _laptop.SendAsync<AddNoteCommand, AddNoteResponse>(new AddNoteCommand(null, "Certificates renew on Friday")));
+
+        ScriptedTerminal terminal = new ScriptedTerminal()
+            .WaitFor("scanned")
+            .WaitFor("· 1 note")
+            .Press('n')
+            .WaitFor("Certificates renew on Friday")
+            .Press('a')
+            .WaitFor("Add a note")
+            .Type("Renewed them on the server")
+            .Press(KeyCode.Enter)
+            .WaitFor("Added note")
+            .WaitFor($"2 notes on {name}")
+            .Press('d')
+            .WaitFor("\"Renewed them on the server\" by ")
+            .Press('y')
+            .WaitFor("Deleted note")
+            .WaitFor($"1 note on {name}")
+            .Press(KeyCode.Escape)
+            .Press('q');
+
+        await using ServiceProvider provider = _server.BuildProvider();
+        TuiRuntime runtime = new(
+            terminal,
+            provider.GetRequiredService<IFolderSession>(),
+            new TuiOptions(false, ColorDepth.TrueColor, _server.Folder.Path, "SERVER", "svc@SERVER"),
+            TimeProvider.System);
+
+        (await runtime.RunAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+
+        // Only the laptop's note is left, and the share has no new revision.
+        NoteListResponse notes = Ok(await _laptop.AskAsync<ListNotesQuery, NoteListResponse>(new ListNotesQuery()));
+        notes.Notes.Select(note => note.Text).ShouldBe(["Certificates renew on Friday"]);
+        Ok(await _laptop.SyncAsync()).Committed.ShouldBeFalse();
     }
 
     public void Dispose()

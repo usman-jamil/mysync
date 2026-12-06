@@ -3,6 +3,7 @@ using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Abstractions.State;
 using MySync.Application.Abstractions.Storage;
 using MySync.Domain.Manifests;
+using MySync.Domain.Notes;
 using MySync.Domain.Shares;
 using MySync.Domain.State;
 using SharedKernel;
@@ -36,10 +37,20 @@ public sealed record ShareInfoResponse(
     int FileCount,
     long TotalBytes,
     int? OpenConflicts,
-    CompressionSetting Compression = CompressionSetting.None);
+    CompressionSetting Compression = CompressionSetting.None)
+{
+    /// <summary>The share's notes (CLAUDE.md §10e), from one listing; <c>null</c> if it couldn't be listed.</summary>
+    public int? NoteCount { get; init; }
+
+    /// <summary>When the newest note was written (from its ID); <c>null</c> without notes or a listing.</summary>
+    public DateTimeOffset? NewestNoteUtc { get; init; }
+
+    /// <summary>The share's keys (CLAUDE.md §10f), from one listing; <c>null</c> if it couldn't be listed.</summary>
+    public int? KeyCount { get; init; }
+}
 
 internal sealed class GetShareInfoQueryHandler(
-    ShareFolder shareFolder, IShareStateStore stateStore, IShareStore store, ILocalFolder folder, ShareResolver resolver, ShareNames names)
+    ShareFolder shareFolder, IShareStateStore stateStore, IShareStore store, ILocalFolder folder, ShareResolver resolver, ShareNames names, INoteStore notes, IKeyValueStore keyValues)
     : IQueryHandler<GetShareInfoQuery, ShareInfoResponse>
 {
     public async Task<Result<ShareInfoResponse>> Handle(GetShareInfoQuery query, CancellationToken cancellationToken)
@@ -105,6 +116,9 @@ internal sealed class GetShareInfoQueryHandler(
             return Result.Failure<ShareInfoResponse>(shareNames.Error);
         }
 
+        List<NoteId>? noteIds = await ListNotesAsync(shareId, cancellationToken);
+        int? keyCount = await CountKeysAsync(shareId, cancellationToken);
+
         return new ShareInfoResponse(
             shareId,
             shareNames.Value,
@@ -118,6 +132,48 @@ internal sealed class GetShareInfoQueryHandler(
             manifest.FileCount,
             manifest.TotalSize,
             here?.Conflicts.Length,
-            manifest.Compression);
+            manifest.Compression)
+        {
+            NoteCount = noteIds?.Count,
+            NewestNoteUtc = noteIds is { Count: > 0 } ? noteIds.Max(id => id.CreatedUtc) : null,
+            KeyCount = keyCount,
+        };
+    }
+
+    // Counts only: a failed listing leaves the count out rather than failing info.
+    private async Task<List<NoteId>?> ListNotesAsync(ShareId shareId, CancellationToken cancellationToken)
+    {
+        List<NoteId> ids = [];
+        await foreach (Result<NoteId> item in notes.ListIdsAsync(shareId, cancellationToken))
+        {
+            if (item.IsSuccess)
+            {
+                ids.Add(item.Value);
+            }
+            else if (item.Error.Code != "Notes.Malformed")
+            {
+                return null;
+            }
+        }
+
+        return ids;
+    }
+
+    private async Task<int?> CountKeysAsync(ShareId shareId, CancellationToken cancellationToken)
+    {
+        int count = 0;
+        await foreach (Result<KvKeyInfo> item in keyValues.ListAsync(shareId, cancellationToken))
+        {
+            if (item.IsSuccess)
+            {
+                count++;
+            }
+            else if (item.Error.Code != "Kv.Malformed")
+            {
+                return null;
+            }
+        }
+
+        return count;
     }
 }

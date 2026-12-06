@@ -65,6 +65,12 @@ public sealed record DeleteShareResponse(
 
     /// <summary>The share was never finished: no manifest, so no marker; its leftovers and name were removed.</summary>
     public bool WasIncomplete { get; init; }
+
+    /// <summary>The share's notes removed (CLAUDE.md §10e).</summary>
+    public int NotesRemoved { get; init; }
+
+    /// <summary>The share's key/value pairs removed (CLAUDE.md §10f).</summary>
+    public int KeysRemoved { get; init; }
 }
 
 internal sealed class DeleteShareCommandValidator : AbstractValidator<DeleteShareCommand>
@@ -91,6 +97,8 @@ internal sealed class DeleteShareCommandHandler(
     Abstractions.Publishing.IPublishTarget publishTarget,
     ShareResolver resolver,
     ShareNames names,
+    INoteStore noteStore,
+    IKeyValueStore kvStore,
     ILogger<DeleteShareCommandHandler> logger)
     : ICommandHandler<DeleteShareCommand, DeleteShareResponse>
 {
@@ -259,6 +267,12 @@ internal sealed class DeleteShareCommandHandler(
             return Result.Failure<DeleteShareResponse>(records.Error);
         }
 
+        Result<(int Notes, int Keys)> sideData = await DeleteNotesAndKeysAsync(shareId, parallelism, cancellationToken);
+        if (sideData.IsFailure)
+        {
+            return Result.Failure<DeleteShareResponse>(sideData.Error);
+        }
+
         // The names last: also when this run only finishes an earlier delete.
         Result<IReadOnlyList<ShareName>> freed = await names.FreeAsync(shareId, keep: null, cancellationToken);
         if (freed.IsFailure)
@@ -294,6 +308,8 @@ internal sealed class DeleteShareCommandHandler(
         {
             PublicationsRemoved = unpublished.Value,
             NamesFreed = freed.Value,
+            NotesRemoved = sideData.Value.Notes,
+            KeysRemoved = sideData.Value.Keys,
         };
     }
 
@@ -350,6 +366,12 @@ internal sealed class DeleteShareCommandHandler(
             return Result.Failure<DeleteShareResponse>(records.Error);
         }
 
+        Result<(int Notes, int Keys)> sideData = await DeleteNotesAndKeysAsync(shareId, parallelism, cancellationToken);
+        if (sideData.IsFailure)
+        {
+            return Result.Failure<DeleteShareResponse>(sideData.Error);
+        }
+
         Result<IReadOnlyList<ShareName>> freed = await names.FreeAsync(shareId, keep: null, cancellationToken);
         if (freed.IsFailure)
         {
@@ -367,6 +389,8 @@ internal sealed class DeleteShareCommandHandler(
         {
             NamesFreed = freed.Value,
             WasIncomplete = true,
+            NotesRemoved = sideData.Value.Notes,
+            KeysRemoved = sideData.Value.Keys,
         };
     }
 
@@ -462,6 +486,54 @@ internal sealed class DeleteShareCommandHandler(
                 warnings.Add($"The share is deleted, but {what} could not be removed from this folder: {removed.Error.Description}");
             }
         }
+    }
+
+    // Notes and key/value pairs: in no manifest, so swept by their own listings. A stray blob under
+    // notes/ or kv/ (not a note's or key's name) is left, like a stray blob anywhere else.
+    private async Task<Result<(int Notes, int Keys)>> DeleteNotesAndKeysAsync(ShareId shareId, int parallelism, CancellationToken cancellationToken)
+    {
+        List<Domain.Notes.NoteId> noteIds = [];
+        await foreach (Result<Domain.Notes.NoteId> item in noteStore.ListIdsAsync(shareId, cancellationToken))
+        {
+            if (item.IsSuccess)
+            {
+                noteIds.Add(item.Value);
+            }
+            else if (item.Error.Code != "Notes.Malformed")
+            {
+                return Result.Failure<(int, int)>(item.Error);
+            }
+        }
+
+        Result notesDeleted = await ForEachAsync(noteIds, id => noteStore.DeleteAsync(shareId, id, cancellationToken), parallelism, cancellationToken);
+        if (notesDeleted.IsFailure)
+        {
+            return Result.Failure<(int, int)>(notesDeleted.Error);
+        }
+
+        List<Domain.KeyValues.KvKey> keys = [];
+        await foreach (Result<KvKeyInfo> item in kvStore.ListAsync(shareId, cancellationToken))
+        {
+            if (item.IsSuccess)
+            {
+                keys.Add(item.Value.Key);
+            }
+            else if (item.Error.Code != "Kv.Malformed")
+            {
+                return Result.Failure<(int, int)>(item.Error);
+            }
+        }
+
+        Result keysDeleted = await ForEachAsync(
+            keys,
+            async key =>
+            {
+                Result<bool> deleted = await kvStore.DeleteAsync(shareId, key, cancellationToken);
+                return deleted.IsSuccess ? Result.Success() : Result.Failure(deleted.Error);
+            },
+            parallelism,
+            cancellationToken);
+        return keysDeleted.IsSuccess ? (noteIds.Count, keys.Count) : Result.Failure<(int, int)>(keysDeleted.Error);
     }
 
     private static async Task<Result> ForEachAsync<T>(IEnumerable<T> items, Func<T, Task<Result>> delete, int parallelism, CancellationToken cancellationToken)

@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using MySync.Domain.Content;
+using MySync.Domain.KeyValues;
 using MySync.Domain.Manifests;
+using MySync.Domain.Notes;
 using MySync.Domain.Shares;
 
 namespace MySync.Domain.Storage;
@@ -21,6 +23,7 @@ namespace MySync.Domain.Storage;
 public sealed class ShareLayout
 {
     private const string ManifestHistoryExtension = ".json";
+    private const string DocumentExtension = ".json";
     private const int RevisionDigits = 10;
 
     private ShareLayout(ShareId shareId)
@@ -31,6 +34,8 @@ public sealed class ShareLayout
         ManifestHistoryPrefix = Prefix + "manifests/";
         ObjectsPrefix = Prefix + "objects/";
         Publications = Prefix + "publications.json";
+        NotesPrefix = Prefix + "notes/";
+        KvPrefix = Prefix + "kv/";
     }
 
     /// <summary>Every share name: <c>aliases/&lt;name&gt;</c>, one blob each. Not per share, so not under <see cref="Prefix"/>.</summary>
@@ -72,6 +77,59 @@ public sealed class ShareLayout
 
     /// <summary>The share's publication records (<c>mysync publish</c>), ETag-guarded like HEAD.</summary>
     public string Publications { get; }
+
+    /// <summary>The share's notes (<c>mysync notes</c>): <c>notes/&lt;noteId&gt;.json</c>, one blob each. Not files: in no manifest.</summary>
+    public string NotesPrefix { get; }
+
+    /// <summary>The share's key/value pairs (<c>mysync kv</c>): <c>kv/&lt;key&gt;.json</c>, one blob each. Not files: in no manifest.</summary>
+    public string KvPrefix { get; }
+
+    public string Note(NoteId id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return NotesPrefix + id.Value + DocumentExtension;
+    }
+
+    /// <summary>The ID of a note blob in this share; canonical names only, so a stray blob is never taken for a note.</summary>
+    public bool TryParseNote(string blobName, [NotNullWhen(true)] out NoteId? id)
+    {
+        ArgumentNullException.ThrowIfNull(blobName);
+        id = null;
+        if (!blobName.StartsWith(NotesPrefix, StringComparison.Ordinal)
+            || !blobName.EndsWith(DocumentExtension, StringComparison.Ordinal)
+            || !NoteId.TryParse(blobName[NotesPrefix.Length..^DocumentExtension.Length], out NoteId? parsed)
+            || !string.Equals(Note(parsed), blobName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        id = parsed;
+        return true;
+    }
+
+    public string Kv(KvKey key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return KvPrefix + key.Value + DocumentExtension;
+    }
+
+    /// <summary>The key of a key/value blob in this share; canonical names only.</summary>
+    public bool TryParseKv(string blobName, [NotNullWhen(true)] out KvKey? key)
+    {
+        ArgumentNullException.ThrowIfNull(blobName);
+        key = null;
+        if (blobName.Length <= KvPrefix.Length + DocumentExtension.Length
+            || !blobName.StartsWith(KvPrefix, StringComparison.Ordinal)
+            || !blobName.EndsWith(DocumentExtension, StringComparison.Ordinal)
+            || !KvKey.TryCreate(blobName[KvPrefix.Length..^DocumentExtension.Length], out KvKey? parsed)
+            || !string.Equals(Kv(parsed), blobName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        key = parsed;
+        return true;
+    }
 
     public static ShareLayout For(ShareId shareId)
     {

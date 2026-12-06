@@ -34,3 +34,19 @@ public sealed class S3AliasStoreContractTests(S3StorageFixture s3) : AliasStoreC
 {
     protected override Task<IAliasStore> CreateStoreAsync(int? pageSize = null) => Task.FromResult<IAliasStore>(S3Stores.AliasStore(s3.Storage, pageSize));
 }
+
+/// <summary>The shared <see cref="INoteStore"/> contract against the real test bucket.</summary>
+public sealed class S3NoteStoreContractTests(S3StorageFixture s3) : NoteStoreContractTests
+{
+    protected override Task<INoteStore> CreateStoreAsync() => Task.FromResult<INoteStore>(S3Stores.NoteStore(s3.Storage));
+
+    protected override Task PlantAsync(INoteStore store, string blobName, byte[] bytes) => S3Stores.PlantAsync(s3.Storage, store, blobName, bytes);
+}
+
+/// <summary>The shared <see cref="IKeyValueStore"/> contract against the real test bucket.</summary>
+public sealed class S3KeyValueStoreContractTests(S3StorageFixture s3) : KeyValueStoreContractTests
+{
+    protected override Task<IKeyValueStore> CreateStoreAsync() => Task.FromResult<IKeyValueStore>(S3Stores.KeyValueStore(s3.Storage));
+
+    protected override Task PlantAsync(IKeyValueStore store, string blobName, byte[] bytes) => S3Stores.PlantAsync(s3.Storage, store, blobName, bytes);
+}

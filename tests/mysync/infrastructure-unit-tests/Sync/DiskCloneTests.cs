@@ -571,6 +571,8 @@ public sealed class DiskCloneTests : IDisposable
         services.AddSingleton(new ShareRoot(folder));
         services.AddSingleton<IShareStore>(_store);
         services.AddSingleton<IAliasStore>(_aliases);
+        services.AddSingleton<INoteStore>(new InMemoryNoteStore());
+        services.AddSingleton<IKeyValueStore>(new InMemoryKeyValueStore());
         services.AddSingleton<TimeProvider>(new InstantTimeProvider());
         services.AddSingleton<MySync.Application.Abstractions.Updates.IReleaseSource>(new NoReleases());
         services.AddSingleton<MySync.Application.Abstractions.Publishing.ISiteAssetSource>(new InMemorySiteAssetSource());

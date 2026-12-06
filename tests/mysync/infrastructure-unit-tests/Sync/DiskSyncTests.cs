@@ -219,6 +219,8 @@ public sealed class DiskSyncTests : IDisposable
         services.AddSingleton(new ShareRoot(folder.Path));
         services.AddSingleton<IShareStore>(_store);
         services.AddSingleton<MySync.Application.Abstractions.Storage.IAliasStore>(_aliases);
+        services.AddSingleton<MySync.Application.Abstractions.Storage.INoteStore>(new InMemoryNoteStore());
+        services.AddSingleton<MySync.Application.Abstractions.Storage.IKeyValueStore>(new InMemoryKeyValueStore());
         services.AddSingleton<TimeProvider>(new InstantTimeProvider());
         services.AddSingleton<MySync.Application.Abstractions.Updates.IReleaseSource>(new NoReleases());
         services.AddSingleton<MySync.Application.Abstractions.Publishing.ISiteAssetSource>(new InMemorySiteAssetSource());

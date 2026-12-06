@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.TryAddSingleton<S3ShareBucket>();
         services.TryAddSingleton<IShareStore, S3ShareStore>();
         services.TryAddSingleton<IAliasStore, S3AliasStore>();
+        services.TryAddSingleton<INoteStore, S3NoteStore>();
+        services.TryAddSingleton<IKeyValueStore, S3KeyValueStore>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

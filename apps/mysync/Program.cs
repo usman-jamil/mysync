@@ -158,6 +158,8 @@ app.Add<PushCommands>();
 app.Add<PullCommands>();
 app.Add<TuiCommands>();
 app.Add<CloneCommands>();
+app.Add<NotesCommands>();
+app.Add<KvCommands>();
 
 await app.RunAsync(KnownCommands.ArrangeForParsing(args));
 

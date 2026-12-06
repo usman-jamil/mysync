@@ -130,12 +130,22 @@ internal sealed class Machine(Backend backend, string place) : IDisposable
         return result.Value;
     }
 
-    private async Task<Result<TResponse>> SendAsync<TCommand, TResponse>(TCommand command)
+    /// <summary>Any command, as one CLI run in this machine's folder would send it.</summary>
+    public async Task<Result<TResponse>> SendAsync<TCommand, TResponse>(TCommand command)
         where TCommand : ICommand<TResponse>
     {
         await using ServiceProvider provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ICommandHandler<TCommand, TResponse>>().Handle(command, Ct);
+    }
+
+    /// <summary>Any query, as one CLI run in this machine's folder would ask it.</summary>
+    public async Task<Result<TResponse>> AskAsync<TQuery, TResponse>(TQuery query)
+        where TQuery : IQuery<TResponse>
+    {
+        await using ServiceProvider provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IQueryHandler<TQuery, TResponse>>().Handle(query, Ct);
     }
 
     /// <summary>The settings this machine's commands see, as a CLI process would get them in its environment.</summary>

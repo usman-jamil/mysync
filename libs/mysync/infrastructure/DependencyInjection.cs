@@ -48,6 +48,8 @@ public static class DependencyInjection
         services.TryAddSingleton<IConflictLog>(provider => new FileConflictLog(provider.GetRequiredService<ShareRoot>()));
         services.TryAddSingleton<IManifestSerializer, ManifestSerializer>();
         services.TryAddSingleton<IPushRecordSerializer, PushRecordSerializer>();
+        services.TryAddSingleton<INoteSerializer, NoteSerializer>();
+        services.TryAddSingleton<IKeyValueSerializer, KeyValueSerializer>();
         services.TryAddSingleton<IMachineIdentity, MachineIdentity>();
         services.TryAddSingleton<IExecutableInstaller, ExecutableInstaller>();
         services.TryAddSingleton<IPublicationRegistrySerializer, PublicationRegistrySerializer>();

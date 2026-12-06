@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<Conflicts.Diff.DiffSources>();
         services.AddScoped<ShareResolver>();
         services.AddScoped<ShareNames>();
+        services.AddScoped<ShareAccess>();
         services.AddScoped<Publishing.PublishingShare>();
         services.AddScoped<Publishing.PublicationRegistryUpdater>();
         services.AddScoped<Publishing.PublicationRemover>();

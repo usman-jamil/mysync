@@ -29,7 +29,7 @@ namespace MySync.Cli.Rendering;
 /// Source-generated, camelCase, timestamps in UTC. Every document carries the <c>exitCode</c> the
 /// process ends with, so a script can read one or the other.
 /// </summary>
-internal static class JsonOutput
+internal static partial class JsonOutput
 {
     private static readonly CliJsonContext Context = new(new JsonSerializerOptions(CliJsonContext.Default.Options)
     {
@@ -189,6 +189,9 @@ internal static class JsonOutput
                 info.TotalBytes,
                 info.OpenConflicts,
                 info.Compression.ToCode(),
+                info.NoteCount,
+                info.NewestNoteUtc is { } newest ? Utc(newest) : null,
+                info.KeyCount,
                 exitCode),
             Context.InfoJson);
         return exitCode;
@@ -214,6 +217,8 @@ internal static class JsonOutput
                 deleted.LocalStateRemoved,
                 deleted.RecoverableCopies,
                 deleted.PublicationsRemoved,
+                deleted.NotesRemoved,
+                deleted.KeysRemoved,
                 [.. deleted.Warnings],
                 exitCode),
             Context.DeleteJson);
@@ -569,6 +574,9 @@ internal sealed record InfoJson(
     long TotalBytes,
     int? OpenConflicts,
     string Compression,
+    int? NoteCount,
+    string? NewestNoteUtc,
+    int? KeyCount,
     int ExitCode);
 
 internal sealed record DeleteJson(
@@ -586,6 +594,8 @@ internal sealed record DeleteJson(
     bool LocalStateRemoved,
     int RecoverableCopies,
     int PublicationsRemoved,
+    int NotesRemoved,
+    int KeysRemoved,
     List<string> Warnings,
     int ExitCode);
 
@@ -793,4 +803,13 @@ internal sealed record FailureJson(ErrorJson Error, int ExitCode);
 [JsonSerializable(typeof(DiffJson))]
 [JsonSerializable(typeof(CompressionJson))]
 [JsonSerializable(typeof(RenameJson))]
+[JsonSerializable(typeof(NoteListJson))]
+[JsonSerializable(typeof(NoteAddedJson))]
+[JsonSerializable(typeof(NoteJson))]
+[JsonSerializable(typeof(NoteDeletedJson))]
+[JsonSerializable(typeof(KvListJson))]
+[JsonSerializable(typeof(KvSetJson))]
+[JsonSerializable(typeof(KvGetJson))]
+[JsonSerializable(typeof(KvDeletedJson))]
+[JsonSerializable(typeof(KvExportJson))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
