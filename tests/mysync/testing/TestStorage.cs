@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace MySync.Testing;
 
@@ -13,8 +15,10 @@ namespace MySync.Testing;
 /// The developer's own <c>AZURE_STORAGE_CONNECTION_STRING</c>, <c>MYSYNC_S3_BUCKET</c> and the like
 /// are never read: tests touch only storage named for tests.
 /// </remarks>
-public static class TestStorage
+public static partial class TestStorage
 {
+    private static readonly ConcurrentDictionary<string, bool> Publications = new(StringComparer.Ordinal);
+
     public const string RequireVariable = "MYSYNC_TEST_REQUIRE_STORAGE";
 
     /// <summary>Whether missing test storage fails the run (CI) rather than skipping (a developer's machine).</summary>
@@ -22,8 +26,34 @@ public static class TestStorage
         Environment.GetEnvironmentVariable(RequireVariable) is { } value
         && (value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>When this run started; supplied storage outlives it, so fixtures remove what was written since.</summary>
-    public static DateTimeOffset RunStartedUtc { get; } = DateTimeOffset.UtcNow.AddMinutes(-1);
+    /// <summary>
+    /// Records a publication this run wrote, so the fixtures delete its <c>p/&lt;id&gt;/</c> at the end.
+    /// The publishing buckets and accounts are shared by every test project, and those run at the
+    /// same time: a clean-up may delete only publications it knows are its own, never "everything
+    /// written since the run started" (that removed another project's publication mid-test).
+    /// </summary>
+    /// <returns><paramref name="publishId"/>, for use inline.</returns>
+    public static string TrackPublication(string publishId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(publishId);
+        Publications.TryAdd(publishId, true);
+        return publishId;
+    }
+
+    /// <summary>Records every publication a share's <c>publications.json</c> names (the end-to-end tests publish through mysync itself).</summary>
+    internal static void TrackRegistry(string registryJson)
+    {
+        foreach (Match match in RegistryId().Matches(registryJson))
+        {
+            Publications.TryAdd(match.Groups[1].Value, true);
+        }
+    }
+
+    /// <summary>Every publication this run recorded, as <c>p/&lt;id&gt;/</c> prefixes.</summary>
+    internal static IReadOnlyList<string> TrackedPublicationPrefixes => [.. Publications.Keys.Order(StringComparer.Ordinal).Select(id => $"p/{id}/")];
+
+    [GeneratedRegex("\"id\"\\s*:\\s*\"([0-9A-Za-z]{22})\"")]
+    private static partial Regex RegistryId();
 
     /// <summary>
     /// <c>t-&lt;8 hex&gt;-</c>: starts every container (Azure) and key prefix (S3) this run creates, so the

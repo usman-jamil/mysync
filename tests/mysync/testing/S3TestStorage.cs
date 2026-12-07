@@ -88,7 +88,30 @@ public sealed class S3TestStorage
         }
     }
 
-    /// <summary>Deletes everything under this run's prefix, and publication objects written since it started.</summary>
+    /// <summary>
+    /// Records the publications named by the <c>publications.json</c> of every share under this run's
+    /// prefix (<see cref="TestStorage.TrackPublication"/>). Call before anything is deleted.
+    /// </summary>
+    public async Task CollectPublicationsAsync()
+    {
+        if (!IsConfigured)
+        {
+            return;
+        }
+
+        using AmazonS3Client client = Client();
+        foreach (S3Object item in await ListAsync(RunKeyPrefix))
+        {
+            if (item.Key.EndsWith("/publications.json", StringComparison.Ordinal))
+            {
+                using GetObjectResponse response = await client.GetObjectAsync(_bucket, item.Key, CancellationToken.None);
+                using StreamReader reader = new(response.ResponseStream);
+                TestStorage.TrackRegistry(await reader.ReadToEndAsync(CancellationToken.None));
+            }
+        }
+    }
+
+    /// <summary>Deletes everything under this run's prefix, and every publication this run recorded (never anyone else's).</summary>
     public async Task CleanUpAsync()
     {
         if (!IsConfigured)
@@ -96,11 +119,14 @@ public sealed class S3TestStorage
             return;
         }
 
+        await CollectPublicationsAsync();
         await DeleteAsync(_bucket!, await ListAsync(RunKeyPrefix));
         if (_publishBucket is not null)
         {
-            List<S3Object> published = await ListAsync("p/", _publishBucket);
-            await DeleteAsync(_publishBucket, [.. published.Where(item => item.LastModified is { } modified && modified >= TestStorage.RunStartedUtc.UtcDateTime)]);
+            foreach (string prefix in TestStorage.TrackedPublicationPrefixes)
+            {
+                await DeleteAsync(_publishBucket, await ListAsync(prefix, _publishBucket));
+            }
         }
     }
 

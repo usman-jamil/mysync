@@ -24,7 +24,7 @@ public sealed class S3PublishTargetTests(S3StorageFixture s3)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static string Prefix() => $"p/{PublishId.New()}/";
+    private static string Prefix() => $"p/{TestStorage.TrackPublication(PublishId.New().Value)}/";
 
 #pragma warning disable CA2000 // The target lives for the test.
     private S3PublishTarget Target(S3TransferSettings? settings = null)

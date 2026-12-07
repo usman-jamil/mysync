@@ -65,9 +65,36 @@ public sealed class AzureTestStorage
     public static string KeyOf(string connectionString) => PartOf(connectionString, "AccountKey")
         ?? throw new ArgumentException("The test connection string must be an account-key one (AccountKey=...).", nameof(connectionString));
 
-    /// <summary>Deletes every container this run created, and every publication blob written since it started.</summary>
+    /// <summary>
+    /// Records the publications named by the <c>publications.json</c> of every share in this run's
+    /// containers (<see cref="TestStorage.TrackPublication"/>). Call before anything is deleted.
+    /// </summary>
+    public async Task CollectPublicationsAsync()
+    {
+        if (_connectionString is null)
+        {
+            return;
+        }
+
+        BlobServiceClient service = new(_connectionString);
+        await foreach (BlobContainerItem container in service.GetBlobContainersAsync(BlobContainerTraits.None, BlobContainerStates.None, TestStorage.RunPrefix, CancellationToken.None))
+        {
+            BlobContainerClient client = service.GetBlobContainerClient(container.Name);
+            await foreach (BlobItem item in client.GetBlobsAsync(BlobTraits.None, BlobStates.None, "shares/", CancellationToken.None))
+            {
+                if (item.Name.EndsWith("/publications.json", StringComparison.Ordinal))
+                {
+                    BlobDownloadResult registry = (await client.GetBlobClient(item.Name).DownloadContentAsync(CancellationToken.None)).Value;
+                    TestStorage.TrackRegistry(registry.Content.ToString());
+                }
+            }
+        }
+    }
+
+    /// <summary>Deletes every container this run created, and every publication this run recorded (never anyone else's).</summary>
     public async Task CleanUpAsync()
     {
+        await CollectPublicationsAsync();
         if (_connectionString is not null)
         {
             BlobServiceClient service = new(_connectionString);
@@ -80,9 +107,9 @@ public sealed class AzureTestStorage
         if (_publishConnectionString is not null)
         {
             BlobContainerClient web = new BlobServiceClient(_publishConnectionString).GetBlobContainerClient("$web");
-            await foreach (BlobItem item in web.GetBlobsAsync(BlobTraits.None, BlobStates.None, "p/", CancellationToken.None))
+            foreach (string prefix in TestStorage.TrackedPublicationPrefixes)
             {
-                if (item.Properties.LastModified >= TestStorage.RunStartedUtc)
+                await foreach (BlobItem item in web.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, CancellationToken.None))
                 {
                     await web.DeleteBlobIfExistsAsync(item.Name, cancellationToken: CancellationToken.None);
                 }

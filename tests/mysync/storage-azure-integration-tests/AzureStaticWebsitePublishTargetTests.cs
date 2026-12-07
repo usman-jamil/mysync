@@ -33,7 +33,7 @@ public sealed class AzureStaticWebsitePublishTargetTests(AzureStorageFixture azu
     private static AzureStaticWebsitePublishTarget Target(string? connectionString, string? baseUrl = BaseUrl, RecordingLogger? logger = null, AzureTransferSettings? settings = null) =>
         new(Options.Create(new PublishStorageOptions { ConnectionString = connectionString, BaseUrl = baseUrl }), settings ?? SmallCopyBlocks, logger);
 
-    private static string Prefix() => $"p/{PublishId.New()}/";
+    private static string Prefix() => $"p/{TestStorage.TrackPublication(PublishId.New().Value)}/";
 
     private BlobContainerClient Web() => new BlobServiceClient(PublishConnection()).GetBlobContainerClient("$web");
 

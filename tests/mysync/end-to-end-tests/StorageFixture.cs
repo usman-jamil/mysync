@@ -25,6 +25,9 @@ public sealed class StorageFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        // Both registries first: a share in one provider may have published to the other.
+        await AzureStorage.CollectPublicationsAsync();
+        await S3Storage.CollectPublicationsAsync();
         await AzureStorage.CleanUpAsync();
         await S3Storage.CleanUpAsync();
     }
