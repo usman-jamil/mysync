@@ -93,9 +93,17 @@ public class LayoutTests
             return watch.Elapsed;
         }
 
+        // The best of several interleaved rounds: one round can be slowed by a GC or by the other test
+        // projects running on the same machine. Drawing every row would be about 100 times slower.
         Draw(small);
-        TimeSpan smallTime = Draw(small);
-        TimeSpan largeTime = Draw(large);
+        Draw(large);
+        TimeSpan smallTime = TimeSpan.MaxValue;
+        TimeSpan largeTime = TimeSpan.MaxValue;
+        for (int round = 0; round < 5; round++)
+        {
+            smallTime = TimeSpan.FromTicks(Math.Min(smallTime.Ticks, Draw(small).Ticks));
+            largeTime = TimeSpan.FromTicks(Math.Min(largeTime.Ticks, Draw(large).Ticks));
+        }
 
         largeTime.ShouldBeLessThan(smallTime * 4 + TimeSpan.FromMilliseconds(50));
     }
