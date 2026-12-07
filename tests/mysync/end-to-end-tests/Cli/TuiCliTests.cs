@@ -79,15 +79,19 @@ public sealed class TuiCliTests : IDisposable
         _other.WriteFile("b.txt", "b");
         (await CliProcess.RunAsync(_other.Path, Variables(), "init", "--name", _name)).ExitCode.ShouldBe(0);
 
-        // Another mysync tui, as far as this one can tell: the lock file held open, with its process ID.
+        // Another mysync tui, as far as this one can tell: the lock file held open, with its process ID and kind.
         await using FileStream held = new(Path.Combine(_other.Path, StateFileNames.InterfaceLock), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        await held.WriteAsync(Encoding.ASCII.GetBytes(Environment.ProcessId.ToString(CultureInfo.InvariantCulture)), TestContext.Current.CancellationToken);
+        await held.WriteAsync(Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}\ntui\n\n")), TestContext.Current.CancellationToken);
         await held.FlushAsync(TestContext.Current.CancellationToken);
 
         CliResult result = await InTerminalAsync(_other, 100, 30);
 
         result.ExitCode.ShouldBe(6, result.ToString());
         result.StdOut.ShouldContain("mysync tui is already running in this folder");
+        if (!OperatingSystem.IsWindows()) // Windows locks the file against reading: no details there
+        {
+            result.StdOut.ShouldContain(string.Create(CultureInfo.InvariantCulture, $"(process {Environment.ProcessId})"));
+        }
     }
 
     public void Dispose()
