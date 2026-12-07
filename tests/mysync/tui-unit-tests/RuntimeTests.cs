@@ -188,9 +188,11 @@ public class RuntimeTests
     public async Task AnExceptionFromAView_Should_StillRestoreTheTerminal()
     {
         (_, _, TuiMachine b, _) = await Setup();
-        int draws = 0;
-        ScriptedTerminal terminal = new ScriptedTerminal().WaitFor("scanned").Press('j');
-        Frame Failing(TuiState state) => ++draws > 2 ? throw new InvalidOperationException("a broken view") : Screens.Render(state);
+        // Armed once the screen is up, so the frame drawn for the key throws however many frames came
+        // before it (the in-memory rescan can finish before the first one).
+        int armed = 0;
+        ScriptedTerminal terminal = new ScriptedTerminal().WaitFor("scanned").Then(() => Volatile.Write(ref armed, 1)).Press('j');
+        Frame Failing(TuiState state) => Volatile.Read(ref armed) == 1 ? throw new InvalidOperationException("a broken view") : Screens.Render(state);
 
         InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(() => b.Runtime(terminal, Failing).RunAsync(Ct));
 
