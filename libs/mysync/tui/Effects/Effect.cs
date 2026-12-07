@@ -40,6 +40,13 @@ public sealed record AddNote(string Text) : Effect;
 /// <summary>Delete a note by its ID (not a job).</summary>
 public sealed record DeleteNote(string Id) : Effect;
 
+/// <summary>Save the share's version of one file into a folder (not a job: also while one runs).</summary>
+/// <param name="Folder">The folder's full path.</param>
+public sealed record SaveShareFile(string Path, string Folder) : Effect;
+
+/// <summary>Stop saving the share's version of a file.</summary>
+public sealed record CancelSave : Effect;
+
 public sealed record CancelJob : Effect;
 
 /// <param name="ExitCode">0 for a normal quit; 130 when Ctrl+C ended it during a job.</param>

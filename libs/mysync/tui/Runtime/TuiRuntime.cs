@@ -1,8 +1,11 @@
 using System.Collections.Immutable;
 using System.Threading.Channels;
+using MySync.Application.Abstractions.Progress;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Publishing.List;
 using MySync.Application.Session;
+using MySync.Application.Sync.Pull;
+using MySync.Domain.Paths;
 using MySync.Tui.Effects;
 using MySync.Tui.Messages;
 using MySync.Tui.Rendering;
@@ -36,6 +39,8 @@ public sealed class TuiRuntime(
     private readonly Channel<Msg> _results = Channel.CreateUnbounded<Msg>();
     private readonly Func<TuiState, Frame> _render = render ?? Screens.Render;
     private TuiState? _state;
+    private Action? _cancelSave;
+    private Task _saved = Task.CompletedTask;
 
     /// <summary>The last state (for tests).</summary>
     public TuiState? State => _state;
@@ -149,6 +154,8 @@ public sealed class TuiRuntime(
             await session.WhenIdleAsync();
         }
 
+        _cancelSave?.Invoke();
+        await _saved;
         return exit ?? 0;
     }
 
@@ -224,6 +231,12 @@ public sealed class TuiRuntime(
                 case DeleteNote delete:
                     _ = DeleteNoteAsync(delete.Id);
                     break;
+                case SaveShareFile save:
+                    _saved = SaveShareFileAsync(save);
+                    break;
+                case CancelSave:
+                    _cancelSave?.Invoke();
+                    break;
                 case CancelJob:
                     session.Cancel();
                     break;
@@ -268,6 +281,55 @@ public sealed class TuiRuntime(
     {
         Result<MySync.Application.Notes.Delete.DeleteNoteResponse> deleted = await session.DeleteNoteAsync(id, CancellationToken.None);
         _results.Writer.TryWrite(deleted.IsSuccess ? new NoteDeleted(deleted.Value, null) : new NoteDeleted(null, deleted.Error));
+    }
+
+    private async Task SaveShareFileAsync(SaveShareFile save)
+    {
+        using CancellationTokenSource cancel = new();
+        CancellationToken cancellationToken = cancel.Token;
+        _cancelSave = cancel.Cancel;
+        try
+        {
+            Result<PullReport> saved = await session.SaveShareFileAsync(save.Path, save.Folder, new SaveProgress(_results.Writer, time), cancellationToken);
+            _results.Writer.TryWrite(saved.IsSuccess ? new ShareFileSaved(saved.Value, null) : new ShareFileSaved(null, saved.Error));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _results.Writer.TryWrite(new ShareFileSaved(null, null, Cancelled: true));
+        }
+        finally
+        {
+            _cancelSave = null;
+        }
+    }
+
+    /// <summary>Bytes of the file being saved, as messages: at most about 10 a second.</summary>
+    private sealed class SaveProgress(ChannelWriter<Msg> results, TimeProvider time) : ISyncProgressReporter
+    {
+        private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
+        private long _bytes;
+        private long _last;
+
+        public void PhaseStarted(SyncPhase phase)
+        {
+        }
+
+        public void TransfersPlanned(TransferDirection direction, int files, long bytes)
+        {
+        }
+
+        public void BytesTransferred(TransferDirection direction, long bytes)
+        {
+            long total = Interlocked.Add(ref _bytes, bytes);
+            long now = time.GetTimestamp();
+            if (time.GetElapsedTime(Interlocked.Read(ref _last), now) >= Interval)
+            {
+                Interlocked.Exchange(ref _last, now);
+                results.TryWrite(new ShareFileProgress(total));
+            }
+        }
+
+        public void FileTransferred(TransferDirection direction, SharePath path) => results.TryWrite(new ShareFileProgress(Interlocked.Read(ref _bytes)));
     }
 
     private async Task LoadDiffAsync(string path)

@@ -9,6 +9,7 @@ using MySync.Cli.Commands;
 using MySync.Cli.Hosting;
 using MySync.Cli.Rendering;
 using MySync.Infrastructure;
+using MySync.LocalSiteAssets;
 using MySync.SiteAssets;
 using MySync.Storage.Azure;
 using MySync.Storage.S3;
@@ -75,7 +76,8 @@ builder.Services.AddSingleton<MySync.Application.Abstractions.Composition.IClone
 builder.Services
     .AddApplication()
     .AddInfrastructure()
-    .AddSiteAssets();
+    .AddSiteAssets()
+    .AddLocalSiteAssets();
 
 // An unknown provider registers nothing here; it is reported as ConfigurationErrors.UnknownProvider
 // (exit 2) by the first command that needs storage, so --help and --version still work.
@@ -124,6 +126,14 @@ ConsoleApp.LogError = message =>
 // Repeated options arrive as one JSON array (KnownCommands.ArrangeForParsing); read it without reflection.
 ConsoleApp.JsonSerializerOptions = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = CliArgumentsJsonContext.Default };
 
+// After the first Ctrl+C ConsoleAppFramework gives a command 5 s, then exits 130. mysync web waits
+// for a cancelled job to stop safely instead, however long that takes; its second Ctrl+C ends it
+// at once (WebCommands).
+if (KnownCommands.FindCommand(args) == "web")
+{
+    ConsoleApp.Timeout = Timeout.InfiniteTimeSpan;
+}
+
 await using var serviceProviderFactory = new HostServiceProviderFactory(builder);
 
 ConsoleApp.ConsoleAppBuilder app = ConsoleApp.Create()
@@ -157,6 +167,7 @@ app.Add<PublishCommands>();
 app.Add<PushCommands>();
 app.Add<PullCommands>();
 app.Add<TuiCommands>();
+app.Add<WebCommands>();
 app.Add<CloneCommands>();
 app.Add<NotesCommands>();
 app.Add<KvCommands>();

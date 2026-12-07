@@ -40,7 +40,7 @@ public class ErrorCatalogTests
         { MySync.Domain.Sync.Push.PushErrors.SourceIsTheShare("/srv/app", "incident-logs"), "Push.SourceIsTheShare" }, // exit 4
         { MySync.Domain.Sync.Push.PushErrors.TargetIsAFile("web01"), "Push.TargetIsAFile" }, // exit 4
         { MySync.Domain.Sync.Pull.PullErrors.NoPushes("app-logs"), "Pull.NoPushes" }, // exit 8
-        { MySync.Domain.Session.TuiErrors.AlreadyRunning(4242), "Tui.AlreadyRunning" }, // exit 6
+        { MySync.Domain.Session.TuiErrors.AlreadyRunning("web", 4242, 54321), "Tui.AlreadyRunning" }, // exit 6
         { MySync.Domain.Session.SessionErrors.Busy("sync"), "Session.Busy" },
         { MySync.Domain.Sync.Pull.PullErrors.DestinationOccupied(2, ["a.log", "b.log"], overwrite: false), "Pull.DestinationOccupied" }, // exit 4
         { MySync.Domain.Sync.Pull.PullErrors.DestinationIsTheShare("/home/u/logs", "app-logs"), "Pull.DestinationIsTheShare" }, // exit 4

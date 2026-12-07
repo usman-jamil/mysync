@@ -115,17 +115,14 @@ internal static class CliProcess
         return new CliResult(process.ExitCode, (await stdout).Replace("\r\n", "\n", StringComparison.Ordinal), await stderr);
     }
 
-    /// <summary>The same run, with stdout also kept as raw bytes (for <c>diff --print</c>).</summary>
-    public static Task<(CliResult Result, byte[] StdOut)> RunForBytesAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
-        RunWithInputAsync(workingDirectory, environment, input: null, arguments);
-
     /// <summary>
-    /// The same run with <paramref name="input"/> piped into standard input and then closed (for
-    /// <c>notes add</c> and <c>kv set</c>); <c>null</c>: closed at once, as with no pipe at all.
+    /// How every run starts: the built <c>mysync</c> (or <see cref="BinaryVariable"/>'s), in that folder,
+    /// with stdin, stdout and stderr redirected, and the developer's own settings removed.
     /// </summary>
-    public static async Task<(CliResult Result, byte[] StdOut)> RunWithInputAsync(
-        string workingDirectory, IReadOnlyDictionary<string, string?> environment, byte[]? input, params string[] arguments)
+    public static ProcessStartInfo StartInfo(string workingDirectory, IReadOnlyDictionary<string, string?> environment, IEnumerable<string> arguments)
     {
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(arguments);
         ProcessStartInfo start = new(Command.Value[0])
         {
             WorkingDirectory = workingDirectory,
@@ -140,6 +137,7 @@ internal static class CliProcess
         {
             start.ArgumentList.Add(part);
         }
+
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -148,7 +146,7 @@ internal static class CliProcess
         foreach (string name in start.Environment.Keys.ToList())
         {
             if (name.StartsWith("MYSYNC_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("AZURE_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("DOTNET_ENVIRONMENT", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("GITHUB_TOKEN", StringComparison.OrdinalIgnoreCase))
+                || name.Equals("GITHUB_TOKEN", StringComparison.OrdinalIgnoreCase) || name.StartsWith("SSH_", StringComparison.Ordinal))
             {
                 start.Environment.Remove(name);
             }
@@ -159,6 +157,21 @@ internal static class CliProcess
             start.Environment[name] = value;
         }
 
+        return start;
+    }
+
+    /// <summary>The same run, with stdout also kept as raw bytes (for <c>diff --print</c>).</summary>
+    public static Task<(CliResult Result, byte[] StdOut)> RunForBytesAsync(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments) =>
+        RunWithInputAsync(workingDirectory, environment, input: null, arguments);
+
+    /// <summary>
+    /// The same run with <paramref name="input"/> piped into standard input and then closed (for
+    /// <c>notes add</c> and <c>kv set</c>); <c>null</c>: closed at once, as with no pipe at all.
+    /// </summary>
+    public static async Task<(CliResult Result, byte[] StdOut)> RunWithInputAsync(
+        string workingDirectory, IReadOnlyDictionary<string, string?> environment, byte[]? input, params string[] arguments)
+    {
+        ProcessStartInfo start = StartInfo(workingDirectory, environment, arguments);
         using Process process = Process.Start(start)!;
         Task<byte[]> stdoutRead = ReadAllAsync(process.StandardOutput.BaseStream);
         Task<string> stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);

@@ -31,12 +31,51 @@ public class LayerTests
     [Fact]
     public void NoLibrary_Should_ReferenceTheTerminalInterface()
     {
-        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly];
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, LocalSiteHostAssembly];
 
         foreach (Assembly library in libraries)
         {
             library.GetReferencedAssemblies().Select(reference => reference.Name).ShouldNotContain(TuiAssembly.GetName().Name, library.GetName().Name);
         }
+    }
+
+    /// <summary>The web host (CLAUDE.md §10g): the Application and inward only; nothing of the TUI, the CLI or a provider.</summary>
+    [Fact]
+    public void TheWebHost_Should_DependOnlyOnTheApplicationAndInward() =>
+        ShouldNotDependOn(LocalSiteHostAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "System.Console");
+
+    /// <summary>The page's embedded build: the web host's interface and nothing else, not even ASP.NET Core itself.</summary>
+    [Fact]
+    public void TheWebPageAssets_Should_DependOnlyOnTheWebHostsInterface() =>
+        ShouldNotDependOn(LocalSiteAssetsAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, AspNetCorePackages, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "MySync.LocalSiteHost.Hosting", "System.Console");
+
+    /// <summary>Only the CLI (and the tests) reference the web host and its page.</summary>
+    [Fact]
+    public void NoOtherLibrary_Should_ReferenceTheWebPageAssets()
+    {
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, LocalSiteHostAssembly];
+
+        foreach (Assembly library in libraries)
+        {
+            library.GetReferencedAssemblies().Select(reference => reference.Name).ShouldNotContain(LocalSiteAssetsAssembly.GetName().Name, library.GetName().Name);
+        }
+    }
+
+    /// <summary>Only the web host references ASP.NET Core, and the TUI never references the web host.</summary>
+    [Fact]
+    public void OnlyTheWebHost_Should_ReferenceAspNetCore()
+    {
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly];
+
+        foreach (Assembly library in libraries)
+        {
+            string[] references = [.. library.GetReferencedAssemblies().Select(reference => reference.Name ?? string.Empty)];
+            references.ShouldNotContain(name => name.StartsWith(AspNetCorePackages, StringComparison.Ordinal), library.GetName().Name);
+            references.ShouldNotContain(LocalSiteHostAssembly.GetName().Name, library.GetName().Name);
+        }
+
+        ShouldNotDependOn(ApplicationAssembly, AspNetCorePackages, LocalSiteHostNamespace);
+        ShouldNotDependOn(TuiAssembly, AspNetCorePackages, LocalSiteHostNamespace);
     }
 
     [Fact]
@@ -76,7 +115,7 @@ public class LayerTests
     [Fact]
     public void EachCloudSdk_Should_BeReferencedByItsStorageProjectOnly()
     {
-        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, CliAssembly];
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, LocalSiteHostAssembly, LocalSiteAssetsAssembly, CliAssembly];
 
         foreach (Assembly library in libraries)
         {

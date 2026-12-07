@@ -172,6 +172,7 @@ public static partial class Screens
             ("P", "Publish"), // the publications screen: publish, links, unpublish
             ("c", "Conflicts"),
             ("n", "Notes"),
+            ("g", "Get"), // the share's version of the highlighted file
             ("q", "Quit"),
             ("f", "Filter"), // dropped first when the bar is too narrow; ? lists it
         ]);
@@ -287,6 +288,19 @@ public static partial class Screens
 
     private static void BannerRow(Frame frame, TuiState state, int y)
     {
+        Symbols symbols = state.Options.Symbols;
+        if (state.Getting is { } getting)
+        {
+            string done = getting.Size is > 0 and var size
+                ? string.Create(CultureInfo.InvariantCulture, $"{Rendering.Text.Bytes(getting.BytesDone)} of {Rendering.Text.Bytes(size)} ({Math.Clamp(getting.BytesDone * 100 / size, 0, 100)}%)")
+                : Rendering.Text.Bytes(getting.BytesDone);
+            string text = getting.Cancelling
+                ? $"{symbols.Down} Stopping: {getting.Path}{symbols.Ellipsis}"
+                : $"{symbols.Down} Getting the share's version of {getting.Path}  {done}  {symbols.Dot} Esc cancels";
+            frame.Put(1, y, Rendering.Text.Fit(text, state.Width - 2, symbols.Ellipsis), new Style(Role.Share, Bold: true));
+            return;
+        }
+
         if (state.Banner is { } banner)
         {
             frame.Put(1, y, Rendering.Text.Fit(banner.Text, state.Width - 2, state.Options.Symbols.Ellipsis), new Style(banner.Role, Bold: banner.Role != Role.Muted));
@@ -748,6 +762,7 @@ public static partial class Screens
         List<DialogLine> lines = dialog switch
         {
             PushDialog push => PushLines(state, push),
+            GetFileDialog get => GetFileLines(state, get),
             PublishDialog publish => PublishLines(state, publish),
             NoteDialog note => NoteDialogLines(state, note),
             PublishedDialog published => PublishedLines(published, width - 4),
@@ -816,6 +831,42 @@ public static partial class Screens
         lines.Add(new DialogLine(new DialogPart("Lands in  ", Role.Muted), new DialogPart(Update.TuiUpdate.LandsIn(state, push.ItemPath, push.ItemIsFolder))));
         lines.Add(DialogLine.Blank);
         lines.Add(Keys(("Enter", "Push"), ("Tab", "Next field"), ("Esc", "Cancel")));
+        return lines;
+    }
+
+    private static List<DialogLine> GetFileLines(TuiState state, GetFileDialog get)
+    {
+        string size = get.Size is { } bytes ? $"  {Rendering.Text.Bytes(bytes)}" : string.Empty;
+        string share = state.Status?.ShareLabel ?? "the share";
+        List<DialogLine> lines =
+        [
+            new(new DialogPart("Get the share's version", Bold: true)),
+            DialogLine.Blank,
+            new(new DialogPart("File   ", Role.Muted), new DialogPart(get.Path, Bold: true), new DialogPart(size, Role.Muted)),
+        ];
+        lines.AddRange(Wrap($"The file as {share} has it now, which can differ from the one here. Nothing here or in the share changes.", DialogWidth - 6)
+            .Select(text => new DialogLine(new DialogPart(text, Role.Muted))));
+        lines.Add(DialogLine.Blank);
+        lines.Add(new DialogLine(new DialogPart("Save into folder", Role.Muted)));
+        lines.Add(new DialogLine(new DialogPart(" "), new DialogPart(get.Folder, Role.Text, Bold: true, Role.FieldBg, FieldWidth, Cursor: true)));
+        if (get.Error is { } error)
+        {
+            lines.AddRange(Wrap(error, DialogWidth - 6).Select(text => new DialogLine(new DialogPart(text, Role.Conflict))));
+        }
+        else
+        {
+            lines.Add(DialogLine.Blank);
+        }
+
+        if (get.Folder.Trim().Length > 0 && get.Error is null)
+        {
+            string savedAs = Update.TuiUpdate.SavedAs(Update.TuiUpdate.FullFolder(state.Options, get.Folder.Trim()), get.Path);
+            lines.Add(new DialogLine(new DialogPart("Saves as  ", Role.Muted), new DialogPart(savedAs)));
+        }
+
+        lines.Add(new DialogLine(new DialogPart("A different file of that name is never replaced.", Role.Muted)));
+        lines.Add(DialogLine.Blank);
+        lines.Add(Keys(("Enter", "Save"), ("Esc", "Cancel")));
         return lines;
     }
 
@@ -939,6 +990,7 @@ public static partial class Screens
             ("r", "rescan this folder"),
             ("s", "sync with the share"),
             ("p", "push the highlighted item to another share"),
+            ("g", "get the share's version of a file"),
             ("P", "publications: n publish, Enter link, u unpublish"),
             ("c", "conflicts: m / t keep mine / theirs, d diff"),
             ("n", "notes: a add, d delete, PgUp PgDn scroll"),

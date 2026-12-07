@@ -21,8 +21,9 @@ env:
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 'true'
 
 jobs:
-  # apps/mysync-site: checked and built once, before any .NET build. Every .NET job downloads the
-  # build, because MySync.SiteAssets embeds it into the CLI (CLAUDE.md, Publishing).
+  # apps/mysync-site and apps/mysync-local-site: checked and built once, before any .NET build. Every
+  # .NET job downloads both builds, because MySync.SiteAssets and MySync.LocalSiteAssets embed them
+  # into the CLI (CLAUDE.md, Publishing and §10g).
   site:
     name: Site (lint, typecheck, test, build)
     runs-on: ubuntu-latest
@@ -42,13 +43,15 @@ jobs:
         run: npm ci
 
       - name: Lint, typecheck, test and build
-        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site,site-icons,site-ui
+        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site,mysync-local-site,site-icons,site-ui
 
       - name: Upload the site build
         uses: actions/upload-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: |
+            dist/apps/mysync-site
+            dist/apps/mysync-local-site
           if-no-files-found: error
           retention-days: 7
 
@@ -63,12 +66,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The site build from the `site` job: the CLI embeds it, and a Release build fails without it.
+      # Both page builds from the `site` job: the CLI embeds them, and a Release build fails without them.
       - name: Download the site build
         uses: actions/download-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: dist/apps
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -101,8 +104,10 @@ jobs:
             tests/mysync/application-unit-tests/MySync.Application.UnitTests.csproj \
             tests/mysync/infrastructure-unit-tests/MySync.Infrastructure.UnitTests.csproj \
             tests/mysync/site-assets-unit-tests/MySync.SiteAssets.UnitTests.csproj \
+            tests/mysync/local-site-assets-unit-tests/MySync.LocalSiteAssets.UnitTests.csproj \
             tests/mysync/storage-s3-unit-tests/MySync.Storage.S3.UnitTests.csproj \
             tests/mysync/tui-unit-tests/MySync.Tui.UnitTests.csproj \
+            tests/mysync/local-site-host-unit-tests/MySync.LocalSiteHost.UnitTests.csproj \
             tests/mysync/architecture-tests/MySync.ArchitectureTests.csproj
           do
             dotnet test --project "$project" --configuration Release --no-build
@@ -126,12 +131,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The site build from the `site` job: the CLI embeds it, and a Release build fails without it.
+      # Both page builds from the `site` job: the CLI embeds them, and a Release build fails without them.
       - name: Download the site build
         uses: actions/download-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: dist/apps
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -176,12 +181,12 @@ jobs:
       - name: Check the secrets are configured
         run: tools/ci/check-storage-secrets.sh
 
-      # The site build from the `site` job: the CLI embeds it, and a Release build fails without it.
+      # Both page builds from the `site` job: the CLI embeds them, and a Release build fails without them.
       - name: Download the site build
         uses: actions/download-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: dist/apps
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5

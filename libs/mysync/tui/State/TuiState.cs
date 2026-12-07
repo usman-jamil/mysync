@@ -36,6 +36,8 @@ public enum ListFilter
 /// <param name="LargeFileCount">A first upload above this many files asks first (the CLI's threshold).</param>
 /// <param name="LargeTotalBytes">… or above this many bytes.</param>
 /// <param name="StartNotes">Lines for the activity list at start (ignored options, a new share).</param>
+/// <param name="DownloadFolder">Where <c>g</c> saves the share's version of a file unless changed: the Downloads folder, else home.</param>
+/// <param name="HomeFolder">What a leading <c>~</c> in that folder means.</param>
 public sealed record TuiOptions(
     bool Ascii,
     ColorDepth Colors,
@@ -44,7 +46,9 @@ public sealed record TuiOptions(
     string MachineName = "",
     int LargeFileCount = 1000,
     long LargeTotalBytes = 1L << 30,
-    ImmutableArray<string> StartNotes = default)
+    ImmutableArray<string> StartNotes = default,
+    string DownloadFolder = "",
+    string HomeFolder = "")
 {
     public Symbols Symbols => Ascii ? Symbols.Ascii : Symbols.Unicode;
 }
@@ -157,6 +161,19 @@ public enum PushField
 public sealed record PushDialog(string ItemPath, bool ItemIsFolder, int Files, long Bytes, string Share, bool Create, PushField Focus, string? Error) : Dialog;
 
 /// <summary>
+/// <c>g</c>: get the share's version of the highlighted file into a folder (as <c>mysync pull</c> saves it).
+/// </summary>
+/// <param name="Path">The file, relative to the folder.</param>
+/// <param name="Size">Its size in the share, when the status knows it.</param>
+/// <param name="Folder">The folder to save into, as typed.</param>
+/// <param name="Error">Why Enter does nothing now; <c>null</c> when the folder is fine (or empty).</param>
+public sealed record GetFileDialog(string Path, long? Size, string Folder, string? Error) : Dialog;
+
+/// <summary>The share's version of a file on its way into a folder (<c>g</c>): the banner row shows it; Esc cancels.</summary>
+/// <param name="Folder">The full path of the folder it goes into.</param>
+public sealed record GetFileView(string Path, string Folder, long? Size, long BytesDone, bool Cancelling = false);
+
+/// <summary>
 /// <c>P</c>: publish the share as it is in the share now (HEAD, the last synced state). Enter publishes;
 /// the dialog says it's public, and what isn't in it yet.
 /// </summary>
@@ -261,6 +278,9 @@ public sealed record TuiState(
     public int ConflictIndex { get; init; }
 
     public DiffState? Diff { get; init; }
+
+    /// <summary>The share's version of a file being saved (<c>g</c>); <c>null</c> when none is.</summary>
+    public GetFileView? Getting { get; init; }
 
     /// <summary>The publications screen's list; <c>null</c> until it is first opened.</summary>
     public PublicationsView? Publications { get; init; }

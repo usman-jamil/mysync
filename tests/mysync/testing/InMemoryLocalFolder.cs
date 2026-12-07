@@ -355,8 +355,14 @@ public sealed class InMemoryLocalFolder(IDateTimeProvider? clock = null) : ILoca
 
     // IFileScanner
 
+    private int _scans;
+
+    /// <summary>Calls of <see cref="ScanAsync"/>.</summary>
+    public int Scans => Volatile.Read(ref _scans);
+
     public Task<Result<ScannedFolder>> ScanAsync(ScanRequest request, ISyncProgressReporter progress, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _scans);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 

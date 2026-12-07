@@ -1,0 +1,541 @@
+/* mysync web: what only this page has. Every colour, radius, shadow and font is a token of
+   @mysync/site-ui (loaded first); tools/design.spec.mts fails the build's tests on a literal. */
+
+/* Header */
+
+.header-top {
+  flex-wrap: wrap;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-path {
+  font-family: var(--mono);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.site-footer .wordmark {
+  gap: 5px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Summary */
+
+.summary h2 {
+  margin-bottom: 8px;
+}
+
+.summary-parts,
+.summary-warnings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.summary-part {
+  font-weight: 600;
+}
+
+.summary-part.here {
+  color: var(--status-here);
+}
+
+.summary-part.share {
+  color: var(--status-share);
+}
+
+.summary-part.conflict {
+  color: var(--status-conflict);
+}
+
+.summary-part.quiet {
+  color: var(--status-quiet);
+}
+
+.summary-warnings {
+  margin-top: 8px;
+  color: var(--status-here);
+  font-size: var(--text-small);
+}
+
+/* File list: this page's columns (the frame and rows are @mysync/site-ui's) */
+
+.file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem 6rem minmax(0, 13rem) 6.5rem;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 16px;
+}
+
+.file-rows .file-row.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.col-status {
+  min-width: 0;
+}
+
+.col-details {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-small);
+}
+
+.col-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Progress */
+
+.progress-view {
+  display: grid;
+  gap: 14px;
+}
+
+.progress-head,
+.panel-head,
+.diff-head,
+.conflicts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.progress-head p,
+.panel-head p {
+  margin: 0;
+}
+
+.progress-direction {
+  display: grid;
+  gap: 4px;
+}
+
+.progress-current {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-small);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-items ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 12rem;
+  overflow-y: auto;
+  font-size: var(--text-small);
+}
+
+.progress-items li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.progress-note {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+/* Lists of cards: conflicts, publications, notes */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.conflicts {
+  display: grid;
+  gap: 12px;
+}
+
+.conflicts-bar p {
+  margin: 0;
+}
+
+.conflict-list,
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.conflict-card,
+.item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.conflict-card.selected,
+.item.selected {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.conflict-card h3 {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.conflict-path {
+  overflow-wrap: anywhere;
+}
+
+.conflict-kind {
+  font-weight: 400;
+  font-size: var(--text-small);
+}
+
+.conflict-card p {
+  margin: 0;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.side {
+  padding: 10px 12px;
+  border-radius: var(--control-radius);
+}
+
+.side h4 {
+  margin: 0 0 4px;
+  font-size: var(--text-small);
+}
+
+.side p {
+  margin: 0;
+}
+
+.side.here {
+  background: var(--status-here-soft);
+}
+
+.side.here h4 {
+  color: var(--status-here);
+}
+
+.side.share {
+  background: var(--status-share-soft);
+}
+
+.side.share h4 {
+  color: var(--status-share);
+}
+
+.item {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  cursor: default;
+}
+
+.item-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.item-title {
+  overflow-wrap: anywhere;
+}
+
+/* Diff */
+
+.diff-view {
+  display: grid;
+  gap: 12px;
+}
+
+.diff-head h2 {
+  margin: 0;
+}
+
+.diff-section h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-small);
+}
+
+.diff-lines {
+  font-family: var(--mono);
+  font-size: var(--text-small);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  overflow-x: auto;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.diff-line.hunk {
+  color: var(--status-share);
+  background: var(--status-share-soft);
+}
+
+.diff-line.add {
+  color: var(--diff-add);
+  background: var(--diff-add-soft);
+}
+
+.diff-line.remove {
+  color: var(--diff-remove);
+  background: var(--diff-remove-soft);
+}
+
+.diff-op {
+  user-select: none;
+  text-align: center;
+}
+
+/* Notes */
+
+.notes-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.notes .item {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.notes .item-title {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-full {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.note-full h3,
+.note-full p {
+  margin: 0;
+}
+
+.note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Activity */
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.activity-line {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.activity-line time {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.activity-line.error {
+  color: var(--status-conflict);
+}
+
+.activity-line.muted {
+  color: var(--muted);
+}
+
+/* Dialogs: commands with copy buttons, the help list */
+
+.command-row {
+  display: grid;
+  gap: 4px;
+}
+
+.command-label {
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  padding: 4px 4px 4px 12px;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 6px 0;
+}
+
+.warning-text {
+  color: var(--status-here);
+}
+
+.help-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 16px;
+}
+
+.help-groups h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-small);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.help-keys {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.help-keys div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 8px;
+}
+
+.help-keys dt {
+  display: flex;
+  gap: 4px;
+}
+
+.help-keys dd {
+  margin: 0;
+}
+
+kbd {
+  font-family: var(--mono);
+  font-size: var(--text-small);
+  min-width: 1.6em;
+  padding: 0 5px;
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+
+/* Narrow screens: the list keeps name, status and actions; the rest moves under the name. */
+
+@media (max-width: 960px) {
+  .file-row {
+    grid-template-columns: minmax(0, 1fr) 10rem 6rem 6.5rem;
+  }
+
+  .col-details {
+    display: none;
+  }
+
+  .notes-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .file-row {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+    padding-left: 12px;
+  }
+
+  .col-status,
+  .col-size {
+    display: none;
+  }
+
+  .sides,
+  .activity-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+}

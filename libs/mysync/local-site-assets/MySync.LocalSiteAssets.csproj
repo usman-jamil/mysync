@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MySync.LocalSiteAssets</RootNamespace>
+    <RepoRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'mysync.slnx'))/</RepoRoot>
+    <!-- `nx build mysync-local-site` writes here; this project embeds it (CLAUDE.md §10g). -->
+    <MySyncLocalSiteDist>$(RepoRoot)dist/apps/mysync-local-site/</MySyncLocalSiteDist>
+    <MySyncLocalSitePlaceholder>$(IntermediateOutputPath)local-site-placeholder/</MySyncLocalSitePlaceholder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ILocalSiteAssetSource lives in the web host: the Application layer never learns that a web page exists. -->
+    <ProjectReference Include="..\local-site-host\MySync.LocalSiteHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MySync.LocalSiteAssets.UnitTests" />
+  </ItemGroup>
+
+  <!--
+    Embeds the page's build at build time (not at evaluation, so a page built moments earlier by
+    `nx build mysync` is picked up). Resource names use forward slashes on every OS.
+    Missing build: Release fails; Debug warns and embeds a placeholder page, which `mysync web` refuses.
+  -->
+  <Target Name="EmbedMySyncLocalSite" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <MySyncLocalSiteBuilt Condition="Exists('$(MySyncLocalSiteDist)index.html')">true</MySyncLocalSiteBuilt>
+    </PropertyGroup>
+
+    <Error Condition="'$(MySyncLocalSiteBuilt)' != 'true' And '$(Configuration)' == 'Release'"
+           Code="MYSYNC003"
+           Text="mysync-local-site assets not found — run &quot;nx build mysync&quot; (or &quot;nx build mysync-local-site&quot; first). Looked in $(MySyncLocalSiteDist)." />
+
+    <Warning Condition="'$(MySyncLocalSiteBuilt)' != 'true'"
+             Code="MYSYNC004"
+             Text="mysync-local-site assets not found in $(MySyncLocalSiteDist); embedding a placeholder page. This build can't run `mysync web`. Run &quot;nx build mysync-local-site&quot; to embed the real page." />
+
+    <ItemGroup Condition="'$(MySyncLocalSiteBuilt)' == 'true'">
+      <MySyncLocalSiteFile Include="$(MySyncLocalSiteDist)**/*" />
+      <EmbeddedResource Include="@(MySyncLocalSiteFile)"
+                        LogicalName="local-site/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <WriteLinesToFile Condition="'$(MySyncLocalSiteBuilt)' != 'true'"
+                      File="$(MySyncLocalSitePlaceholder)index.html"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Lines="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;title&gt;mysync-local-site not built&lt;/title&gt;&lt;/head&gt;&lt;body&gt;&lt;p&gt;The mysync web page wasn't built into this binary. Run nx build mysync-local-site, then build mysync again.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;" />
+    <WriteLinesToFile Condition="'$(MySyncLocalSiteBuilt)' != 'true'"
+                      File="$(MySyncLocalSitePlaceholder)placeholder.txt"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Lines="Built without mysync-local-site: mysync web refuses to run." />
+    <ItemGroup Condition="'$(MySyncLocalSiteBuilt)' != 'true'">
+      <EmbeddedResource Include="$(MySyncLocalSitePlaceholder)index.html" LogicalName="local-site/index.html" />
+      <EmbeddedResource Include="$(MySyncLocalSitePlaceholder)placeholder.txt" LogicalName="mysync-local-site-placeholder" />
+    </ItemGroup>
+  </Target>
+
+</Project>

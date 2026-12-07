@@ -128,4 +128,4 @@ Pulled 12 files (84.1 MB) from app-logs, revision 57
 
 ---
 
-← [The terminal interface (`mysync tui`)](tui.md) · [Contents](../README.md#contents) · [Just a copy](just-a-copy.md) →
+← [The browser interface (`mysync web`)](web.md) · [Contents](../README.md#contents) · [Just a copy](just-a-copy.md) →

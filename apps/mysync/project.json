@@ -16,14 +16,16 @@
       "dependsOn": [
         {
           "projects": [
-            "mysync-site"
+            "mysync-site",
+            "mysync-local-site"
           ],
           "target": "build"
         }
       ],
       "inputs": [
         "default",
-        "{workspaceRoot}/dist/apps/mysync-site/**/*"
+        "{workspaceRoot}/dist/apps/mysync-site/**/*",
+        "{workspaceRoot}/dist/apps/mysync-local-site/**/*"
       ]
     },
     "run": {
@@ -43,7 +45,8 @@
       "dependsOn": [
         {
           "projects": [
-            "mysync-site"
+            "mysync-site",
+            "mysync-local-site"
           ],
           "target": "build"
         }

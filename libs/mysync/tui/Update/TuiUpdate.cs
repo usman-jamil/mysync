@@ -59,6 +59,8 @@ public static partial class TuiUpdate
             NotesLoaded loaded => (OnNotesLoaded(state, loaded), None),
             NoteAdded added => OnNoteAdded(state, added),
             NoteDeleted deleted => OnNoteDeleted(state, deleted),
+            ShareFileProgress progress => (OnShareFileProgress(state, progress), None),
+            ShareFileSaved saved => (OnShareFileSaved(state, saved), None),
             Refused refused => (Refuse(state, refused.Error), None),
             LogLine line => (Note(state, line.Text, Role.Conflict), None),
             _ => (state, None),
@@ -182,6 +184,8 @@ public static partial class TuiUpdate
                 return (Expand(state), None);
             case KeyCode.Left:
                 return (CollapseOrUp(state), None);
+            case KeyCode.Escape when state.Getting is not null:
+                return CancelGetFile(state);
             case KeyCode.Escape:
                 return state.Search.Length > 0 ? (WithRows(state with { Search = string.Empty }), None) : (state, None);
             case KeyCode.Character:
@@ -197,6 +201,7 @@ public static partial class TuiUpdate
             'r' => StartRescan(state),
             's' => StartSync(state),
             'p' => (OpenPush(state), None),
+            'g' => (OpenGetFile(state), None),
             'P' => OpenPublications(state),
             'n' => OpenNotes(state),
             'c' => (state with { Screen = Screen.Conflicts, ConflictIndex = 0, Banner = null }, None),
@@ -503,6 +508,7 @@ public static partial class TuiUpdate
     private static (TuiState, ImmutableArray<Effect>) OnDialogKey(TuiState state, KeyInput key) => state.Dialog switch
     {
         PushDialog push => OnPushKey(state, push, key),
+        GetFileDialog get => OnGetFileKey(state, get, key),
         PublishDialog publish => OnPublishKey(state, publish, key),
         NoteDialog note => OnNoteDialogKey(state, note, key),
         ConfirmDialog confirm => OnConfirmKey(state, confirm, key),

@@ -1,10 +1,7 @@
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { useLayoutEffect, useRef, useState } from 'react';
 import type { Row } from '../lib/folder-index';
-import { formatBytes, formatCount, formatDateTime } from '../lib/format';
 import { fileUrl, folderHash, parentOf } from '../lib/paths';
 import { downloadIcon, fileIcon, folderIcon, Icon } from '@mysync/site-icons';
-import { CopyButton } from '@mysync/site-ui';
+import { CopyButton, FileTable, formatBytes, formatCount, formatDateTime } from '@mysync/site-ui';
 
 const ROW_HEIGHT = 56;
 
@@ -15,52 +12,26 @@ interface FileListProps {
   emptyText: string;
 }
 
-/** The folder or search listing, virtualized: only the rows on screen are in the DOM. */
+/** The folder or search listing, virtualized by site-ui's FileTable: only the rows on screen are in the DOM. */
 export function FileList({ rows, showFolders, emptyText }: FileListProps) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
-
-  useLayoutEffect(() => {
-    setScrollMargin(listRef.current?.offsetTop ?? 0);
-  }, []);
-
-  const virtualizer = useWindowVirtualizer({
-    count: rows.length,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 12,
-    scrollMargin,
-  });
-
-  if (rows.length === 0) {
-    return <p className="empty">{emptyText}</p>;
-  }
-
   return (
-    <div className="file-list" role="table" aria-label="Files" aria-rowcount={rows.length}>
-      <div className="file-row file-head" role="row">
-        <span role="columnheader" className="col-name">Name</span>
-        <span role="columnheader" className="col-size">Size</span>
-        <span role="columnheader" className="col-time">Modified</span>
-        <span role="columnheader" className="col-hash">SHA-256</span>
-        <span role="columnheader" className="col-action"><span className="visually-hidden">Download</span></span>
-      </div>
-      <div ref={listRef} className="file-rows" style={{ height: virtualizer.getTotalSize() }} role="rowgroup">
-        {virtualizer.getVirtualItems().map((item) => {
-          const row = rows[item.index];
-          return (
-            <div
-              key={row.kind + row.path}
-              className="file-row"
-              role="row"
-              aria-rowindex={item.index + 1}
-              style={{ height: ROW_HEIGHT, transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
-            >
-              {row.kind === 'folder' ? <FolderCells row={row} showFolder={showFolders} /> : <FileCells row={row} showFolder={showFolders} />}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <FileTable
+      rows={rows}
+      rowKey={(row) => row.kind + row.path}
+      rowHeight={ROW_HEIGHT}
+      label="Files"
+      emptyText={emptyText}
+      header={
+        <>
+          <span role="columnheader" className="col-name">Name</span>
+          <span role="columnheader" className="col-size">Size</span>
+          <span role="columnheader" className="col-time">Modified</span>
+          <span role="columnheader" className="col-hash">SHA-256</span>
+          <span role="columnheader" className="col-action"><span className="visually-hidden">Download</span></span>
+        </>
+      }
+      renderRow={(row) => (row.kind === 'folder' ? <FolderCells row={row} showFolder={showFolders} /> : <FileCells row={row} showFolder={showFolders} />)}
+    />
   );
 }
 

@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
 using ConsoleAppFramework;
 using MySync.Application.Abstractions.Messaging;
 using MySync.Application.Diagnostics.SelfCheck;
 using MySync.Application.Diagnostics.SiteAssets;
 using MySync.Cli.Rendering;
+using MySync.LocalSiteAssets;
+using MySync.LocalSiteHost.Assets;
 using SharedKernel;
 
 namespace MySync.Cli.Commands;
@@ -67,5 +70,30 @@ internal sealed class DiagnosticsCommands(CommandRunner runner)
         }
 
         return ExitCodes.Success;
+    }, cancellationToken);
+
+    /// <summary>
+    /// List the page of <c>mysync web</c> embedded in this binary, with each file's SHA-256 (release
+    /// smoke test). Exits 1 if it is the Debug placeholder.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    [Hidden]
+    [Command("debug local-site-assets")]
+    public Task<int> DebugLocalSiteAssets(CancellationToken cancellationToken) => runner.RunAsync(() =>
+    {
+        (IReadOnlyList<LocalSiteAsset> assets, bool isPlaceholder) = DependencyInjection.ListEmbedded();
+        foreach (LocalSiteAsset asset in assets)
+        {
+            string sha256 = Convert.ToHexStringLower(SHA256.HashData(asset.Content.Span));
+            ConsoleOutput.Line($"{sha256}  {asset.Content.Length,9}  {asset.Path}  ({asset.ContentType})");
+        }
+
+        if (isPlaceholder)
+        {
+            ConsoleOutput.Warn("This is the placeholder page: this binary was built without mysync-local-site and can't run mysync web.");
+            return Task.FromResult(ExitCodes.Unexpected);
+        }
+
+        return Task.FromResult(ExitCodes.Success);
     }, cancellationToken);
 }

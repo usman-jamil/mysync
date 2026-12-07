@@ -15,7 +15,8 @@
     "skipDefaultLibCheck": true,
     "paths": {
       "@mysync/site-icons": ["./site-libs/icons/src/index.ts"],
-      "@mysync/site-ui": ["./site-libs/ui/src/index.ts"]
+      "@mysync/site-ui": ["./site-libs/ui/src/index.ts"],
+      "@mysync/site-ui/controls": ["./site-libs/ui/src/controls/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

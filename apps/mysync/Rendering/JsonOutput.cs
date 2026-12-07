@@ -818,4 +818,5 @@ internal sealed record FailureJson(ErrorJson Error, int ExitCode);
 [JsonSerializable(typeof(KvGetJson))]
 [JsonSerializable(typeof(KvDeletedJson))]
 [JsonSerializable(typeof(KvExportJson))]
+[JsonSerializable(typeof(WebJson))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;

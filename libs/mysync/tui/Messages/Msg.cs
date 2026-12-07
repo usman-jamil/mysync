@@ -61,6 +61,12 @@ public sealed record NoteAdded(MySync.Application.Notes.Add.AddNoteResponse? Res
 /// <summary>A note was deleted (or deleting it failed).</summary>
 public sealed record NoteDeleted(MySync.Application.Notes.Delete.DeleteNoteResponse? Response, Error? Error) : Msg;
 
+/// <summary>Bytes of the share's version of a file saved so far (<c>g</c>).</summary>
+public sealed record ShareFileProgress(long BytesDone) : Msg;
+
+/// <summary>Saving the share's version of a file ended: saved (or already there), failed, or cancelled.</summary>
+public sealed record ShareFileSaved(MySync.Application.Sync.Pull.PullReport? Report, Error? Error, bool Cancelled = false) : Msg;
+
 /// <summary>The session refused to start a job (busy, an invalid push, …).</summary>
 public sealed record Refused(Error Error) : Msg;
 

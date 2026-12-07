@@ -164,6 +164,41 @@ public abstract class TuiTests : IDisposable
         Ok(await _laptop.SyncAsync()).Committed.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task TheGKey_Should_SaveTheSharesVersion_WithoutSyncing_OnRealStorage()
+    {
+        _laptop.Folder.WriteFile("readme.md", "# readme\n");
+        string name = "tui-get-" + Guid.NewGuid().ToString("N")[..8];
+        Ok(await _laptop.CreateNamedAsync(name));
+        Ok(await _server.CloneAsync(name));
+        _laptop.Folder.WriteFile("reports/q3.csv", "a,b\r\n1,2\r\n");
+        Ok(await _laptop.SyncAsync());
+        using TempShareFolder downloads = new();
+
+        ScriptedTerminal terminal = new ScriptedTerminal()
+            .WaitFor("scanned")
+            .WaitFor("↓ new in share")
+            .Press('/').Type("q3.csv").Press(KeyCode.Enter).Press(KeyCode.Home).Press(KeyCode.Down)
+            .Press('g')
+            .WaitFor("Get the share's version")
+            .Press(KeyCode.Enter)
+            .WaitFor("Saved the share's version of reports/q3.csv")
+            .Press('q');
+
+        await using ServiceProvider provider = _server.BuildProvider();
+        TuiRuntime runtime = new(
+            terminal,
+            provider.GetRequiredService<IFolderSession>(),
+            new TuiOptions(false, ColorDepth.TrueColor, _server.Folder.Path, "SERVER", "svc@SERVER", DownloadFolder: downloads.Path, HomeFolder: downloads.Path),
+            TimeProvider.System);
+
+        (await runtime.RunAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+
+        // Saved byte for byte where the dialog said; the folder itself is untouched until a sync.
+        downloads.ReadText("q3.csv").ShouldBe("a,b\r\n1,2\r\n");
+        _server.Folder.Exists("reports/q3.csv").ShouldBeFalse();
+    }
+
     public void Dispose()
     {
         _laptop.Dispose();

@@ -51,13 +51,13 @@ internal sealed class TuiCommands(CommandRunner runner, IServiceProvider service
             }
 
             // One interface per folder.
-            Result<IAsyncDisposable> locked = await services.GetRequiredService<IInterfaceLock>().AcquireAsync(cancellationToken);
+            Result<IHeldInterfaceLock> locked = await services.GetRequiredService<IInterfaceLock>().AcquireAsync(InterfaceKind.Tui, cancellationToken);
             if (locked.IsFailure)
             {
                 return runner.Fail(locked.Error);
             }
 
-            await using IAsyncDisposable held = locked.Value;
+            await using IHeldInterfaceLock held = locked.Value;
 
             Result<FolderPreview> folder = await runner.QueryAsync<PreviewFolderQuery, FolderPreview>(new PreviewFolderQuery(CountFiles: false), cancellationToken);
             if (folder.IsFailure)
@@ -73,9 +73,17 @@ internal sealed class TuiCommands(CommandRunner runner, IServiceProvider service
             return await RunScreenAsync(ascii, noColor, cancellationToken);
         }, cancellationToken);
 
+    /// <summary>Where <c>g</c> saves the share's version of a file unless changed: the Downloads folder when it exists, else home.</summary>
+    private static string DownloadFolder(string home)
+    {
+        string downloads = Path.Combine(home, "Downloads");
+        return Directory.Exists(downloads) ? downloads : home;
+    }
+
     private async Task<int> RunScreenAsync(bool ascii, bool noColor, CancellationToken cancellationToken)
     {
         IMachineIdentity machine = services.GetRequiredService<IMachineIdentity>();
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         ColorDepth colors = TerminalDetection.Colors(Environment.GetEnvironmentVariable, noColor, OperatingSystem.IsWindows());
         TuiOptions options = new(
             ascii || !TerminalDetection.Unicode(Console.OutputEncoding),
@@ -85,7 +93,9 @@ internal sealed class TuiCommands(CommandRunner runner, IServiceProvider service
             machine.Name,
             SyncCommands.LargeFileCount,
             SyncCommands.LargeTotalBytes,
-            []);
+            [],
+            DownloadFolder(home),
+            home);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>

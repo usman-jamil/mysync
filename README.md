@@ -74,6 +74,7 @@ mysync clone next-wave         # on another machine: clone it into a new folder,
 - [Ignoring files](docs/ignoring-files.md)
 - [Safety checks](docs/safety-checks.md)
 - [The terminal interface (`mysync tui`)](docs/tui.md)
+- [The browser interface (`mysync web`)](docs/web.md)
 
 **Servers and sharing**
 

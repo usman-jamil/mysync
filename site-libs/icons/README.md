@@ -1,7 +1,7 @@
 # @mysync/site-icons
 
 The mysync iconography as React components and as the original SVG files, for every mysync web
-app (`apps/mysync-site` today). Nx project `site-icons`, tags `stack:mysync`, `type:web-lib`.
+app (`apps/mysync-site`, `apps/mysync-local-site`). Nx project `site-icons`, tags `stack:mysync`, `type:web-lib`.
 
 ## Contents
 
@@ -11,7 +11,7 @@ app (`apps/mysync-site` today). Nx project `site-icons`, tags `stack:mysync`, `t
 | `assets/logo/*.svg` | The mark (light, dark, mono), the app tile and the 16 px favicon |
 | `src/icon.tsx` | `Icon`: draws any `IconDefinition` as inline SVG; `iconStrokeWidth(size)` |
 | `src/command-icons.ts` | One definition per command (`syncIcon`, `pushIcon`, …), with `label` and `command`; `commandIcons` |
-| `src/ui-icons.ts` | Interface icons in the same construction (folder, file, download, copy, check, search, terminal, alert, sun, moon, monitor); `uiIcons` |
+| `src/ui-icons.ts` | Interface icons in the same construction (folder, file, download, copy, check, search, terminal, alert, sun, moon, monitor; for the page of `mysync web` also rescan, close, delete, add, arrow up, arrow down, minus, quit, info); `uiIcons` |
 | `src/logo.tsx` | `LogoMark`, `AppIcon`, `FAVICON_SVG`, `FAVICON_DATA_URL` |
 
 ## Construction
@@ -43,6 +43,10 @@ Colours come from CSS variables, with the sheet's values as fallbacks:
 **Inline SVG only.** The publication page's CSP allows no image or font files, so nothing here is
 loaded by URL; the favicon is a `data:` URL (`img-src data:`). Colours are set through React's
 `style` prop, which the CSP allows.
+
+Interface icons are small, generic glyphs with no drawn files. An icon that stands for a mysync
+**command** (publish, sync, push, …) is a command icon, drawn on the iconography sheet first: don't
+invent one as an interface icon.
 
 ## Adding an icon
 

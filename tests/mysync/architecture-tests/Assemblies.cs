@@ -16,6 +16,8 @@ internal static class Assemblies
     public static readonly Assembly StorageAzureAssembly = typeof(MySync.Storage.Azure.AzureStorageOptions).Assembly;
     public static readonly Assembly StorageS3Assembly = typeof(MySync.Storage.S3.S3StorageOptions).Assembly;
     public static readonly Assembly TuiAssembly = typeof(MySync.Tui.Runtime.TuiRuntime).Assembly;
+    public static readonly Assembly LocalSiteHostAssembly = typeof(MySync.LocalSiteHost.Hosting.LocalSiteServer).Assembly;
+    public static readonly Assembly LocalSiteAssetsAssembly = typeof(MySync.LocalSiteAssets.DependencyInjection).Assembly;
     public static readonly Assembly CliAssembly = Assembly.Load("mysync"); // every CLI type is internal; the assembly is named after the executable
 
     public const string SharedKernelNamespace = "SharedKernel";
@@ -31,6 +33,9 @@ internal static class Assemblies
     public const string TuiNamespace = "MySync.Tui";
     public const string TuiTerminalNamespace = "MySync.Tui.Terminal";
     public const string TuiRuntimeNamespace = "MySync.Tui.Runtime";
+    public const string LocalSiteHostNamespace = "MySync.LocalSiteHost";
+    public const string LocalSiteAssetsNamespace = "MySync.LocalSiteAssets";
+    public const string AspNetCorePackages = "Microsoft.AspNetCore";
 
     public const string AzurePackages = "Azure";
     public const string AwsPackages = "Amazon";

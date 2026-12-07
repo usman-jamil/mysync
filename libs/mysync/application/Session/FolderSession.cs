@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.Extensions.DependencyInjection;
 using MySync.Application.Abstractions.Messaging;
+using MySync.Application.Abstractions.Progress;
 using MySync.Application.Conflicts.Diff;
 using MySync.Application.Conflicts.Resolve;
 using MySync.Application.Notes.Add;
@@ -9,6 +10,8 @@ using MySync.Application.Notes.List;
 using MySync.Application.Publishing.List;
 using MySync.Application.Publishing.Publish;
 using MySync.Application.Publishing.Unpublish;
+using MySync.Application.Session.ShareFiles;
+using MySync.Application.Sync.Pull;
 using MySync.Application.Sync.Push;
 using MySync.Application.Sync.Run;
 using MySync.Domain.Paths;
@@ -80,6 +83,24 @@ public interface IFolderSession : IAsyncDisposable
 
     /// <summary>The <c>diff</c> of one path (read-only; allowed while a job runs).</summary>
     Task<Result<DiffResponse>> DiffAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The share's version of one file, as HEAD has it now: open for reading, decoded, its SHA-256
+    /// checked as the stream ends (a mismatch is an <see cref="IOException"/> at the end, never a
+    /// normal end). Read-only: nothing here, in <c>.mysynctool</c> or in storage changes; allowed
+    /// while a job runs. A folder is <c>Session.FolderInShare</c>, a path the share doesn't have
+    /// <c>Session.NotInShare</c>. The caller disposes the content.
+    /// </summary>
+    Task<Result<ShareFileContent>> OpenShareFileAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The share's version of one file saved into an ordinary folder, exactly as
+    /// <c>mysync pull &lt;share&gt; &lt;path&gt; --to &lt;folder&gt;</c> saves it: a folder inside this share's
+    /// folder is refused (<c>Pull.DestinationIsTheShare</c>), a different file of that name is never
+    /// replaced (<c>Pull.DestinationOccupied</c>), the hash is checked while it downloads. Not a job:
+    /// allowed while one runs; nothing here, in <c>.mysynctool</c> or in storage changes.
+    /// </summary>
+    Task<Result<PullReport>> SaveShareFileAsync(string path, string folder, ISyncProgressReporter? progress, CancellationToken cancellationToken);
 
     /// <summary>Cancels the running job, if any. Cancelling is always safe: a cancelled sync can be run again.</summary>
     void Cancel();
@@ -247,6 +268,32 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IQueryHandler<DiffQuery, DiffResponse>>().Handle(new DiffQuery([path]), cancellationToken);
+    }
+
+    public async Task<Result<ShareFileContent>> OpenShareFileAsync(string path, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IQueryHandler<OpenShareFileQuery, ShareFileContent>>()
+            .Handle(new OpenShareFileQuery(path), cancellationToken);
+    }
+
+    public async Task<Result<PullReport>> SaveShareFileAsync(string path, string folder, ISyncProgressReporter? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(folder);
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+
+        // Single files only: a folder is mysync pull's (which would take the whole folder).
+        Result<FoundShareFile> found = await scope.ServiceProvider.GetRequiredService<ShareFileLookup>().FindAsync(path, cancellationToken);
+        if (found.IsFailure)
+        {
+            return Result.Failure<PullReport>(found.Error);
+        }
+
+        return await scope.ServiceProvider.GetRequiredService<ICommandHandler<PullCommand, PullReport>>().Handle(
+            new PullCommand(ShareReference.For(found.Value.ShareId), [found.Value.Path.Value], To: folder, Progress: progress),
+            cancellationToken);
     }
 
     public void Cancel()

@@ -1,13 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadSiteData, type LoadResult, type SiteData } from '../contract/site-data';
 import { FolderIndex } from '../lib/folder-index';
-import { formatBytes, formatCount, formatDateTime } from '../lib/format';
-import { Breadcrumbs } from './breadcrumbs';
+import { folderHash } from '../lib/paths';
 import { DownloadPanel, publicationBaseUrl } from './download-panel';
 import { FileList } from './file-list';
 import { useDebounced, useHashFolder } from './hooks';
-import { Icon, searchIcon } from '@mysync/site-icons';
-import { ErrorPage, Favicon, Page, PageContent, PageFooter, PageHeader, ThemeSwitcher, Wordmark } from '@mysync/site-ui';
+import {
+  Breadcrumbs,
+  ErrorPage,
+  Favicon,
+  formatBytes,
+  formatCount,
+  formatDateTime,
+  Page,
+  PageContent,
+  PageFooter,
+  PageHeader,
+  SearchBox,
+  ThemeSwitcher,
+  Wordmark,
+} from '@mysync/site-ui';
 import { THEME_STORAGE_KEY } from './theme';
 
 export function App({ data }: { data: unknown }) {
@@ -54,24 +66,13 @@ function Publication({ data }: { data: SiteData }) {
 
         <div className="toolbar">
           {search === '' ? (
-            <Breadcrumbs folder={folder} rootLabel="All files" />
+            <Breadcrumbs folder={folder} rootLabel="All files" href={folderHash} />
           ) : (
             <p className="search-summary" role="status">
               {formatCount(rows.length, 'match', 'matches')} for “{search}”
             </p>
           )}
-          <label className="search">
-            <Icon icon={searchIcon} />
-            <span className="visually-hidden">Search all files</span>
-            <input
-              type="search"
-              placeholder="Search all files"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
+          <SearchBox value={query} onChange={setQuery} label="Search all files" />
         </div>
 
         <FileList

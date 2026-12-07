@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<LocalApplier>();
         services.AddScoped<SyncPipeline>();
         services.AddScoped<ShareFolder>();
+        services.AddScoped<Session.ShareFiles.ShareFileLookup>();
         services.AddScoped<Conflicts.Diff.DiffSources>();
         services.AddScoped<ShareResolver>();
         services.AddScoped<ShareNames>();

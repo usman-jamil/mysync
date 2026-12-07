@@ -52,6 +52,9 @@ public class ViewSnapshotTests
         Snapshot.Match(Views.Screens.Render(MainScreen(60, 20)), "too-small.60x20");
     }
 
+    private static TuiState WithDownloads(TuiState state) =>
+        state with { Options = state.Options with { DownloadFolder = @"C:\Users\usman\Downloads", HomeFolder = @"C:\Users\usman" } };
+
     private static readonly Dictionary<string, Func<int, int, bool, TuiState>> Screens = new()
     {
         ["main-changes"] = (w, h, a) => MainScreen(w, h, a),
@@ -74,6 +77,9 @@ public class ViewSnapshotTests
         ["confirm-large-upload"] = (w, h, a) => Press(MainScreen(w, h, a, LargeNewShare()), KeyInput.Of('s')).State,
         ["confirm-quit"] = (w, h, a) => Press(Syncing(w, h, a), KeyInput.Of('q')).State,
         ["help"] = (w, h, a) => Press(MainScreen(w, h, a), KeyInput.Of('?')).State,
+        ["get-file"] = (w, h, a) => Press(Select(WithDownloads(MainScreen(w, h, a)), "config/app.yml"), KeyInput.Of('g')).State,
+        ["get-file-inside-share"] = (w, h, a) => Type(Press(Select(WithDownloads(MainScreen(w, h, a)) with { Options = WithDownloads(MainScreen(w, h, a)).Options with { DownloadFolder = string.Empty } }, "config/app.yml"), KeyInput.Of('g')).State, "logs").State,
+        ["get-file-saving"] = (w, h, a) => Apply(Press(Press(Select(WithDownloads(MainScreen(w, h, a)), "config/app.yml"), KeyInput.Of('g')).State, Key(KeyCode.Enter)).State, new ShareFileProgress(1500)),
         ["publish-default-title"] = (w, h, a) => Press(MainScreen(w, h, a), KeyInput.Of('P'), KeyInput.Of('n')).State,
         ["publish-titled-in-sync"] = (w, h, a) => Type(Press(MainScreen(w, h, a, StatusOf([Entry("README.md", FileStatus.Synced), Entry("docs/guide.md", FileStatus.Synced)], 2)), KeyInput.Of('P'), KeyInput.Of('n')).State, "Q3 reports").State,
         ["progress-publish"] = (w, h, a) => Publishing(w, h, a),

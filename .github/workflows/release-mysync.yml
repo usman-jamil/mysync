@@ -68,7 +68,7 @@ jobs:
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "mysync $version (prerelease: $prerelease)" >> "$GITHUB_STEP_SUMMARY"
 
-  # apps/mysync-site, checked and built once; every binary embeds this same build.
+  # apps/mysync-site and apps/mysync-local-site, checked and built once; every binary embeds these same builds.
   site:
     name: Site
     runs-on: ubuntu-latest
@@ -88,14 +88,16 @@ jobs:
         run: npm ci
 
       - name: Lint, typecheck, test and build
-        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site,site-icons,site-ui
+        run: npx nx run-many -t lint,typecheck,test,build -p mysync-site,mysync-local-site,site-icons,site-ui
 
       # Not "mysync-*": the release job merges every mysync-* artifact into the release's files.
       - name: Upload the site build
         uses: actions/upload-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: |
+            dist/apps/mysync-site
+            dist/apps/mysync-local-site
           if-no-files-found: error
 
   test:
@@ -125,7 +127,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: dist/apps
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -222,7 +224,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: site-build
-          path: dist/apps/mysync-site
+          path: dist/apps
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -250,7 +252,8 @@ jobs:
 
       # Proves the self-containment claim on stock images: the tagged version is reported,
       # Unicode normalization works inside the shipped binary (CLAUDE.md §8), and the real
-      # publication page is embedded (`debug site-assets` fails on the Debug placeholder).
+      # publication page and the page of mysync web are embedded (`debug site-assets` and
+      # `debug local-site-assets` fail on the Debug placeholders).
       - name: Smoke test in a stock container
         if: matrix.rid == 'linux-x64' || matrix.rid == 'linux-musl-x64'
         env:
@@ -278,6 +281,7 @@ jobs:
             fi
             /opt/mysync/mysync self-check
             /opt/mysync/mysync debug site-assets
+            /opt/mysync/mysync debug local-site-assets
           "
 
       - name: Package
@@ -458,8 +462,20 @@ jobs:
           `mysync notes add "<text>"` / `mysync notes` leave and read short messages for everyone with the share,
           `mysync kv set|get|export` keeps settings and secrets beside the share for scripts (plain text in your storage: see the README),
           `mysync tui` opens a full-screen terminal interface for the folder (status, sync with progress, conflicts, push, publishing, notes),
+          `mysync web` opens the same in your browser, served from this machine only (127.0.0.1),
           `mysync gc` removes stored files no recent revision uses, and `mysync delete --yes` removes a share
           for every machine (local files stay). Every command takes `--json`.
+
+          ### `mysync web`: the folder in your browser
+
+          - `mysync web` in a share's folder prints a link and opens it: every file's status, sync with live progress,
+            conflicts with their diff, push, publications and notes, the same features as `mysync tui`.
+          - It listens on 127.0.0.1 only. The link holds a one-time key that is swapped for a cookie,
+            and every action needs the page's own origin, so no other site or machine can use it.
+            Over SSH it prints the `ssh -L` tunnel to open instead of a browser.
+          - New in both interfaces: save the share's version of a file (`g` in the TUI, Download on the page) without syncing.
+          - One interface per folder: a second `mysync web` or `mysync tui` there stops with exit 6 and names the one running.
+            Key/value pairs are not in either interface, on purpose.
 
           ### New shares are compressed by default (since 0.17)
 

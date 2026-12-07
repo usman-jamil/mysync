@@ -16,7 +16,8 @@
       "dependsOn": [
         {
           "projects": [
-            "mysync-site"
+            "mysync-site",
+            "mysync-local-site"
           ],
           "target": "build"
         }
@@ -30,7 +31,8 @@
       "dependsOn": [
         {
           "projects": [
-            "mysync-site"
+            "mysync-site",
+            "mysync-local-site"
           ],
           "target": "build"
         }

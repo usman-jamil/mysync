@@ -102,6 +102,10 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
 
     private int _writes;
     private int _objectReads;
+    private int _manifestReads;
+
+    /// <summary>Calls of <see cref="GetManifestAsync"/>: every HEAD read.</summary>
+    public int ManifestReads => Volatile.Read(ref _manifestReads);
 
     /// <summary>Calls of <see cref="OpenObjectReadAsync"/>: what a download costs.</summary>
     public int ObjectReads => Volatile.Read(ref _objectReads);
@@ -154,6 +158,7 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
     public Task<Result<ManifestSnapshot?>> GetManifestAsync(ShareId shareId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref _manifestReads);
 
         lock (_gate)
         {

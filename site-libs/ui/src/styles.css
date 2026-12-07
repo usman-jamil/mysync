@@ -22,6 +22,26 @@
   --icon-ink: currentColor;
   --icon-conflict: var(--danger);
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  /* Controls: 8 px corners (cards use --radius), secondary text at 0.85 rem. */
+  --control-radius: 8px;
+  --text-small: 0.85rem;
+  --on-accent: #ffffff;
+  --on-danger: #ffffff;
+  --danger-soft: #fdeee6;
+  --backdrop: rgb(16 24 40 / 45%);
+  /* Status: text on a soft tint, each pair at least 4.5:1 in both themes (site-ui README). */
+  --status-here: #8a5a00;
+  --status-here-soft: #fcf2d9;
+  --status-share: #245fd0;
+  --status-share-soft: var(--accent-soft);
+  --status-conflict: var(--danger);
+  --status-conflict-soft: var(--danger-soft);
+  --status-quiet: var(--muted);
+  --status-quiet-soft: var(--surface-2);
+  --diff-add: #176b34;
+  --diff-add-soft: #e6f6ea;
+  --diff-remove: var(--danger);
+  --diff-remove-soft: var(--danger-soft);
 }
 
 /* Dark: from the system unless the viewer chose light; or chosen explicitly (ThemeSwitcher). */
@@ -39,6 +59,15 @@
     --danger: #fb923c;
     --focus: #6ea0ff;
     --shadow: none;
+    --on-accent: #0f1216;
+    --on-danger: #0f1216;
+    --danger-soft: #3a2216;
+    --backdrop: rgb(0 0 0 / 60%);
+    --status-here: #e3b341;
+    --status-here-soft: #33280f;
+    --status-share: #6ea0ff;
+    --diff-add: #6fd08a;
+    --diff-add-soft: #14301d;
   }
 }
 
@@ -55,6 +84,15 @@
   --danger: #fb923c;
   --focus: #6ea0ff;
   --shadow: none;
+  --on-accent: #0f1216;
+  --on-danger: #0f1216;
+  --danger-soft: #3a2216;
+  --backdrop: rgb(0 0 0 / 60%);
+  --status-here: #e3b341;
+  --status-here-soft: #33280f;
+  --status-share: #6ea0ff;
+  --diff-add: #6fd08a;
+  --diff-add-soft: #14301d;
   color-scheme: dark;
 }
 
@@ -344,4 +382,194 @@ code {
   height: 40px;
   margin: 0 auto;
   color: var(--danger);
+}
+
+/* Lists (FileTable, Breadcrumbs, SearchBox, EmptyState): the publication page's list, shared.
+   Each app sets its own .file-row columns. */
+
+/* Toolbar: breadcrumbs or the search summary, and the search box */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.breadcrumbs ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.breadcrumbs li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.breadcrumbs li + li::before {
+  content: '/';
+  color: var(--muted);
+  font-weight: 400;
+  margin: 0 8px;
+}
+
+.breadcrumbs [aria-current='page'] {
+  color: var(--text);
+}
+
+.search-summary {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 320px;
+  min-width: 200px;
+  color: var(--muted);
+}
+
+.search .icon {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px 8px 38px;
+}
+
+.search input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.file-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.file-head {
+  height: 40px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.file-rows {
+  position: relative;
+}
+
+.file-rows .file-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-bottom: 1px solid var(--border);
+}
+
+.file-rows .file-row:hover {
+  background: var(--surface-2);
+}
+
+.col-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.row-icon {
+  color: var(--muted);
+}
+
+.row-icon.folder {
+  color: var(--folder);
+}
+
+.row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row-name {
+  color: var(--text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.row-name:hover {
+  color: var(--accent);
+}
+
+.row-location,
+.row-meta-mobile {
+  font-size: 0.8rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-meta-mobile {
+  display: none;
+}
+
+.col-size {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.empty {
+  margin: 0;
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 600px) {
+  .row-meta-mobile {
+    display: block;
+  }
+
+  .row-location + .row-meta-mobile {
+    display: none;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
 }

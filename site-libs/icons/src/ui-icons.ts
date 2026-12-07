@@ -95,6 +95,73 @@ export const monitorIcon: IconDefinition = {
   ],
 };
 
+/** Rescan: sync's turning arrow, once round. Looking again, not changing anything. */
+export const rescanIcon: IconDefinition = {
+  name: 'rescan',
+  elements: [
+    { kind: 'path', d: 'M20 12a8 8 0 1 1-2.4-5.7' },
+    { kind: 'path', d: 'M18 3v4h-4', action: true },
+  ],
+};
+
+/** Close: a dialog, a banner. */
+export const closeIcon: IconDefinition = {
+  name: 'close',
+  elements: [{ kind: 'path', d: 'M6.5 6.5l11 11M17.5 6.5l-11 11' }],
+};
+
+/** Delete: a bin with its lid. Pair it with a confirmation. */
+export const deleteIcon: IconDefinition = {
+  name: 'delete',
+  elements: [
+    { kind: 'path', d: 'M4 7h16M9.5 7V4.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 .5.5V7' },
+    { kind: 'path', d: 'M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12' },
+    { kind: 'path', d: 'M10 11v5M14 11v5', action: true },
+  ],
+};
+
+/** Add: init's plus, on its own. */
+export const addIcon: IconDefinition = {
+  name: 'add',
+  elements: [{ kind: 'path', d: 'M12 5v14M5 12h14', action: true }],
+};
+
+/** Up: push's arrow, without the tray. A change going to the share. */
+export const arrowUpIcon: IconDefinition = {
+  name: 'arrow-up',
+  elements: [{ kind: 'path', d: 'M12 19V5M8 9l4-4 4 4', action: true }],
+};
+
+/** Down: download's arrow, without the tray. A change coming from the share. */
+export const arrowDownIcon: IconDefinition = {
+  name: 'arrow-down',
+  elements: [{ kind: 'path', d: 'M12 5v14M8 15l4 4 4-4', action: true }],
+};
+
+/** Minus: something goes away (a delete in the list). */
+export const minusIcon: IconDefinition = {
+  name: 'minus',
+  elements: [{ kind: 'path', d: 'M5 12h14', action: true }],
+};
+
+/** Quit: out of an open box, the arrow leaving. */
+export const quitIcon: IconDefinition = {
+  name: 'quit',
+  elements: [
+    { kind: 'path', d: 'M14 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h8' },
+    { kind: 'path', d: 'M10 12h10M17 9l3 3-3 3', action: true },
+  ],
+};
+
+/** Information: a circle with an i. The calm sibling of alert. */
+export const infoIcon: IconDefinition = {
+  name: 'info',
+  elements: [
+    { kind: 'circle', cx: 12, cy: 12, r: 8.5 },
+    { kind: 'path', d: 'M12 11v5.5M12 7.75v.01', action: true },
+  ],
+};
+
 /** Every interface icon (for galleries and tests). */
 export const uiIcons: readonly IconDefinition[] = [
   folderIcon,
@@ -108,4 +175,13 @@ export const uiIcons: readonly IconDefinition[] = [
   sunIcon,
   moonIcon,
   monitorIcon,
+  rescanIcon,
+  closeIcon,
+  deleteIcon,
+  addIcon,
+  arrowUpIcon,
+  arrowDownIcon,
+  minusIcon,
+  quitIcon,
+  infoIcon,
 ];

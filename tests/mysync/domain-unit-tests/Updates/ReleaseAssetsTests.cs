@@ -67,9 +67,11 @@ public class ReleaseAssetsTests
         uploaded.Where(name => name.StartsWith("mysync-", StringComparison.Ordinal)).ShouldBe(["mysync-${{ matrix.rid }}"],
             "the release job uploads every mysync-* artifact as a release file");
 
-        // The archives' folder holds nothing else: the site build is downloaded into dist/.
+        // The archives' folder holds nothing else: both page builds are downloaded into dist/apps.
         workflow.ReplaceLineEndings("\n").ShouldContain("          name: mysync-${{ matrix.rid }}\n          path: packages/*\n");
-        workflow.ShouldContain("path: dist/apps/mysync-site");
+        workflow.ShouldContain("dist/apps/mysync-site");
+        workflow.ShouldContain("dist/apps/mysync-local-site");
+        workflow.ReplaceLineEndings("\n").ShouldContain("name: site-build\n          path: dist/apps\n");
     }
 
     [Fact]

@@ -77,6 +77,41 @@ describe('the interface icons', () => {
   });
 });
 
+describe('the interface icons for the local page', () => {
+  it('are the set, in order', () => {
+    expect(uiIcons.map((icon) => icon.name)).toEqual([
+      'folder', 'file', 'download', 'copy', 'check', 'search', 'terminal', 'alert', 'sun', 'moon', 'monitor',
+      'rescan', 'close', 'delete', 'add', 'arrow-up', 'arrow-down', 'minus', 'quit', 'info',
+    ]);
+  });
+
+  it.each([
+    ['rescan', 1],
+    ['delete', 1],
+    ['add', 1],
+    ['arrow-up', 1],
+    ['arrow-down', 1],
+    ['minus', 1],
+    ['quit', 1],
+    ['info', 1],
+    ['close', 0],
+  ] as const)('%s marks %i part as the action, drawn in the accent as a duotone', (name, actions) => {
+    const icon = uiIcons.find((candidate) => candidate.name === name);
+    if (!icon) throw new Error(`No ${name} icon`);
+    expect(icon.elements.filter((element) => element.action).length).toBe(actions);
+    const { container } = render(<Icon icon={icon} tone="duotone" />);
+    const accented = [...container.querySelectorAll('path, circle')].filter((shape) => (shape as SVGElement).style.stroke === 'var(--icon-accent, #2f6fe4)');
+    expect(accented.length).toBe(actions);
+  });
+
+  it('share their arrows with the command icons: up is push’s, down is download’s', () => {
+    const up = uiIcons.find((icon) => icon.name === 'arrow-up');
+    const push = byName('push');
+    expect(up?.elements[0]).toMatchObject({ d: 'M12 19V5M8 9l4-4 4 4' });
+    expect(push.elements[1]).toMatchObject({ d: 'M12 15V4M8 8l4-4 4 4' });
+  });
+});
+
 describe('Icon', () => {
   const sync = byName('sync');
   const conflict = byName('conflict');
