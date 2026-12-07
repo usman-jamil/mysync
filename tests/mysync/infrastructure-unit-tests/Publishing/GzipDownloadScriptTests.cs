@@ -24,17 +24,39 @@ public sealed class GzipDownloadScriptTests : IDisposable
     private static readonly byte[] RealGz = Gzip(Encoding.UTF8.GetBytes("an archive someone shared on purpose\n"));
 
     private readonly TempShareFolder _downloads = new();
-    private readonly HttpListener _server = new();
+    private readonly HttpListener _server;
     private readonly Dictionary<string, (byte[] Body, string? Encoding)> _files = new(StringComparer.Ordinal);
     private readonly Uri _base;
 
     public GzipDownloadScriptTests()
     {
-        int port = FreePort();
+        (_server, int port) = StartServer();
         _base = new Uri($"http://127.0.0.1:{port}/p/test/");
-        _server.Prefixes.Add($"http://127.0.0.1:{port}/");
-        _server.Start();
         _ = ServeAsync();
+    }
+
+    /// <summary>
+    /// A listener on a free port. The port is free when probed, but something running at the same
+    /// time (another test) can take it before the listener starts, so a taken one means a new port.
+    /// </summary>
+    private static (HttpListener Server, int Port) StartServer()
+    {
+        int failures = 0;
+        while (true)
+        {
+            int port = FreePort();
+            HttpListener server = new();
+            server.Prefixes.Add($"http://127.0.0.1:{port}/");
+            try
+            {
+                server.Start();
+                return (server, port);
+            }
+            catch (HttpListenerException) when (++failures < 10)
+            {
+                server.Close();
+            }
+        }
     }
 
     [Fact]
