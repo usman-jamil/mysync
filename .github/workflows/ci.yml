@@ -59,6 +59,8 @@ jobs:
     name: Build + unit tests (${{ matrix.os }})
     needs: site
     runs-on: ${{ matrix.os }}
+    # A hung test must fail the job, not hold a runner for GitHub's 6 hours.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -99,18 +101,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Each test assembly runs directly (Microsoft.Testing.Platform, as dotnet test runs it) from
+          # its output folder, because only then does xunit's hung-test detection print while a test
+          # is still running: "[Long Running Test] '<test>', Elapsed: …" once a test passes 60 s, so
+          # a hang names itself in the log before timeout-minutes ends the job.
           for project in \
-            tests/mysync/domain-unit-tests/MySync.Domain.UnitTests.csproj \
-            tests/mysync/application-unit-tests/MySync.Application.UnitTests.csproj \
-            tests/mysync/infrastructure-unit-tests/MySync.Infrastructure.UnitTests.csproj \
-            tests/mysync/site-assets-unit-tests/MySync.SiteAssets.UnitTests.csproj \
-            tests/mysync/local-site-assets-unit-tests/MySync.LocalSiteAssets.UnitTests.csproj \
-            tests/mysync/storage-s3-unit-tests/MySync.Storage.S3.UnitTests.csproj \
-            tests/mysync/tui-unit-tests/MySync.Tui.UnitTests.csproj \
-            tests/mysync/local-site-host-unit-tests/MySync.LocalSiteHost.UnitTests.csproj \
-            tests/mysync/architecture-tests/MySync.ArchitectureTests.csproj
+            domain-unit-tests/MySync.Domain.UnitTests \
+            application-unit-tests/MySync.Application.UnitTests \
+            infrastructure-unit-tests/MySync.Infrastructure.UnitTests \
+            site-assets-unit-tests/MySync.SiteAssets.UnitTests \
+            local-site-assets-unit-tests/MySync.LocalSiteAssets.UnitTests \
+            storage-s3-unit-tests/MySync.Storage.S3.UnitTests \
+            tui-unit-tests/MySync.Tui.UnitTests \
+            local-site-host-unit-tests/MySync.LocalSiteHost.UnitTests \
+            mcp-unit-tests/MySync.Mcp.UnitTests \
+            architecture-tests/MySync.ArchitectureTests
           do
-            dotnet test --project "$project" --configuration Release --no-build
+            echo "::group::${project##*/}"
+            (cd "tests/mysync/${project%%/*}/bin/Release/net10.0" && dotnet "${project##*/}.dll" --long-running 60 --xunit-diagnostics on)
+            echo "::endgroup::"
           done
 
   # `mysync update` with real published binaries: an old build updates itself from a signed local
@@ -120,6 +129,7 @@ jobs:
     name: Self-update end to end (${{ matrix.rid }})
     needs: site
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
