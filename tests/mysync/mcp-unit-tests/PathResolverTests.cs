@@ -26,7 +26,7 @@ public sealed class PathResolverTests
         string escape = Path.Combine(machine.Folder.RootPath, "..", Path.GetFileName(outside), "secret.txt");
         ToolResult result = await mcp.CallAsync("read_local_text", new JsonObject { ["file"] = escape });
 
-        result.ShouldFail("Mcp.PathNotAllowed").Text.ShouldContain(machine.Folder.RootPath);
+        result.ShouldFail("Mcp.PathNotAllowed").ErrorDescription.ShouldContain(machine.Folder.RootPath);
     }
 
     [Fact]
@@ -49,8 +49,8 @@ public sealed class PathResolverTests
 
         result.ShouldFail("Mcp.PathNotAllowed");
         result.ExitCode.ShouldBe(2);
-        result.Text.ShouldContain(machine.Folder.RootPath);
-        result.Text.ShouldContain("--allow");
+        result.ErrorDescription.ShouldContain(machine.Folder.RootPath);
+        result.ErrorDescription.ShouldContain("--allow");
     }
 
     [Fact]
@@ -164,6 +164,7 @@ public sealed class PathResolverTests
     [InlineData(@"\\server\share\secret.txt")]
     [InlineData(@"\\?\C:\secret.txt")]
     [InlineData("C:secret.txt")]
+    [InlineData(@"\secret.txt")]
     public async Task WindowsForms_Should_NotEscape(string typed)
     {
         McpMachine machine = _world.DiskMachine("laptop");

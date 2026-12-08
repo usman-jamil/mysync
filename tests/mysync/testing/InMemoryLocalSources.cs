@@ -323,7 +323,9 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     private string FullPath(string path)
     {
-        string combined = path.StartsWith('/') ? path : $"{CurrentDirectory.TrimEnd('/')}/{path}";
+        path = WindowsDrivePath.ToSlashes(path);
+        string current = WindowsDrivePath.ToSlashes(CurrentDirectory);
+        string combined = path.StartsWith('/') || WindowsDrivePath.IsDrivePath(path) ? path : $"{current.TrimEnd('/')}/{path}";
         Stack<string> segments = new();
         foreach (string segment in combined.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -337,6 +339,8 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
             }
         }
 
+        // A Windows drive path (C:/…, from a real temp folder on Windows) is kept under "/C:/…", so it has
+        // one spelling here whichever separators it came with.
         return "/" + string.Join('/', segments.Reverse());
     }
 

@@ -64,6 +64,14 @@ public static class McpErrors
         $"'{path}' is relative, and the folder the connector started in ({startFolder}) isn't one it may use. " +
         $"Give an absolute path inside {string.Join(", ", allowed)}.");
 
+    /// <summary>
+    /// A Windows path rooted but not fully qualified (<c>C:secret.txt</c>, <c>\secret.txt</c>): its meaning
+    /// depends on a drive's own current folder, so it isn't guessed. Exit 2.
+    /// </summary>
+    public static Error DriveRelativePathNotAllowed(string path, IReadOnlyList<string> allowed) => Error.Validation(
+        "Mcp.PathNotAllowed",
+        $"'{path}' depends on a drive's current folder. Give a full path (C:\\…) inside {string.Join(", ", allowed)}.");
+
     /// <summary>A transfer while <paramref name="maxJobs"/> jobs already run. Exit 6, like a busy folder: try again later.</summary>
     public static Error TooManyJobs(int maxJobs) => Error.Conflict(
         "Mcp.TooManyJobs",

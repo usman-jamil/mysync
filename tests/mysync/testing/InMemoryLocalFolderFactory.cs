@@ -32,14 +32,21 @@ public sealed class InMemoryLocalFolderFactory(IDateTimeProvider? clock = null) 
         }
     }
 
-    public ILocalFolder OpenPullDestination(string? path)
+    public ILocalFolder OpenPullDestination(string? path) => Folder(string.IsNullOrEmpty(path) ? CurrentDirectory : FullPath(path));
+
+    private string FullPath(string path)
     {
-        string full = CurrentDirectory;
-        if (!string.IsNullOrEmpty(path))
+        // A Windows drive path (a real temp folder on Windows) is kept as it is, like a Unix one.
+        if (path.StartsWith('/') || WindowsDrivePath.IsDrivePath(path))
         {
-            full = path.StartsWith('/') ? path.TrimEnd('/') : $"{CurrentDirectory}/{path.TrimEnd('/')}";
+            return path.TrimEnd('/', '\\');
         }
 
-        return Folder(full);
+        if (WindowsDrivePath.IsDrivePath(CurrentDirectory))
+        {
+            return Path.Join(CurrentDirectory, path.TrimEnd('/', '\\'));
+        }
+
+        return $"{CurrentDirectory}/{path.TrimEnd('/')}";
     }
 }

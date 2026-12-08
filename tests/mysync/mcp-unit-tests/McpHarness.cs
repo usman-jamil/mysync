@@ -188,6 +188,9 @@ internal sealed record ToolResult(JsonElement Raw)
     /// <summary>A failed call's error code.</summary>
     public string ErrorCode => Structured.GetProperty("error").GetProperty("code").GetString()!;
 
+    /// <summary>The error's description, unescaped (a Windows path in <see cref="Text"/> has its backslashes doubled).</summary>
+    public string ErrorDescription => Structured.GetProperty("error").GetProperty("description").GetString()!;
+
     public int ExitCode => Structured.GetProperty("exitCode").GetInt32();
 
     public JsonElement ShouldSucceed()

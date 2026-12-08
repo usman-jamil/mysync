@@ -81,6 +81,11 @@ public sealed class McpAllowedFolders
         }
 
         bool windows = OperatingSystem.IsWindows();
+        if (windows && Path.IsPathRooted(typed) && !Path.IsPathFullyQualified(typed))
+        {
+            return Result.Failure<CanonicalPath>(McpErrors.DriveRelativePathNotAllowed(typed, Folders));
+        }
+
         if (!Path.IsPathFullyQualified(typed) && !Folders.Any(folder => AllowedFolderRules.Contains(folder, StartFolder, windows)))
         {
             return Result.Failure<CanonicalPath>(McpErrors.RelativePathNotAllowed(typed, StartFolder, Folders));

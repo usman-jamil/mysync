@@ -44,7 +44,8 @@ internal sealed class McpWorld
 
     public McpWorld() => Store = new InMemoryShareStore(Clock);
 
-    public McpMachine Machine(string name, string folder = "/home/usman/work") => new(this, name, folder);
+    /// <summary>An in-memory machine; its folder is made full for this OS (<c>D:\home\usman\work</c> on Windows), as a start folder always is.</summary>
+    public McpMachine Machine(string name, string folder = "/home/usman/work") => new(this, name, Path.GetFullPath(folder));
 
     /// <summary>A machine whose folder is a real, empty temp folder (canonical: no link on the way), for the local tools.</summary>
     public McpMachine DiskMachine(string name) => new(this, name, NewFolder());
