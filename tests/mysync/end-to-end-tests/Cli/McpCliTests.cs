@@ -141,6 +141,22 @@ public sealed class McpCliTests : IDisposable
         result.StdOut.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task OptionsWithValues_Should_ParseInAnyOrder_BesideRepeatedAllow()
+    {
+        string other = Directory.CreateDirectory(Path.Combine(_folder.Path, "other")).FullName;
+
+        // --allow is gathered and moved; the values of --print-config and --job-wait must stay with them.
+        CliResult printed = await CliProcess.RunAsync(_folder.Path, new Dictionary<string, string?>(), "mcp", "--allow", other, "--print-config", "claude-desktop");
+        printed.ExitCode.ShouldBe(0, printed.ToString());
+        printed.StdOut.ShouldContain("\"mcpServers\"");
+
+        await using var mcp = RunningCli.StartWithInput(_folder.Path, NoStorage, "mcp", "--allow", _folder.Path, "--allow", other, "--job-wait", "1");
+        await RequestAsync(mcp, 1, "ping");
+        mcp.CloseInput();
+        (await mcp.WaitForExitAsync(TimeSpan.FromSeconds(30))).ShouldBe(0, mcp.ToString());
+    }
+
     public void Dispose() => _folder.Dispose();
 
     private static async Task<JsonElement> RequestAsync(RunningCli mcp, int id, string method, JsonObject? parameters = null)

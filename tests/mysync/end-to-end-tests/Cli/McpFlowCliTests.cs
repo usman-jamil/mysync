@@ -62,7 +62,7 @@ public abstract class McpFlowCliTests : IDisposable
             pushes.GetProperty("pushes").EnumerateArray().ShouldHaveSingleItem().GetProperty("host").GetString().ShouldBe("srv01");
             string pulled = Path.Combine(_work.Path, "pulled");
             JsonElement fetched = await mcp.OkToTheEndAsync("pull", new JsonObject { ["share"] = _name, ["latest"] = true, ["to"] = pulled });
-            fetched.GetProperty("downloaded").GetProperty("files").GetInt32().ShouldBe(1, fetched.ToString());
+            fetched.GetProperty("downloaded").GetProperty("files").GetInt32().ShouldBe(2, fetched.ToString()); // app.log and the push record, _mysync-push.json
             JsonElement found = await mcp.OkAsync("search_local_text", new JsonObject { ["path"] = pulled, ["pattern"] = "disk full" });
             JsonElement match = found.GetProperty("matches").EnumerateArray().ShouldHaveSingleItem();
             match.GetProperty("line").GetInt64().ShouldBe(2);
@@ -96,7 +96,7 @@ public abstract class McpFlowCliTests : IDisposable
     public async Task ATransferOutlivingTheWait_Should_BePolledWithJobStatus()
     {
         // Big and random (nothing to compress), with the wait cut to a second: a job comes back, then its report.
-        byte[] big = new byte[48 * 1024 * 1024];
+        byte[] big = new byte[128 * 1024 * 1024];
         System.Security.Cryptography.RandomNumberGenerator.Fill(big);
         await File.WriteAllBytesAsync(Path.Combine(_laptop.Path, "big.bin"), big, Ct);
         await using McpProcess mcp = await StartAsync("--job-wait", "1");
