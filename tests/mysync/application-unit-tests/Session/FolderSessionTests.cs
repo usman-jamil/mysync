@@ -303,6 +303,27 @@ public class FolderSessionTests
     }
 
     [Fact]
+    public async Task TheSession_Should_BeIdle_ByTheTimeAJobsEndIsRead()
+    {
+        (_, _, Machine b, _) = await Setup();
+
+        // A front end starts the next job as soon as it reads the last one's end (the TUI's `u` right after
+        // a publish; seen in CI as "Wait for the publish to finish" after the publish had finished).
+        for (int round = 0; round < 200; round++)
+        {
+            b.Session.Rescan().IsSuccess.ShouldBeTrue();
+            SessionEvent? next = null;
+            while (next is not (JobFinished or JobFailed or JobCancelled))
+            {
+                await b.Session.WaitForEventAsync(TestContext.Current.CancellationToken);
+                b.Session.TryReadEvent(out next);
+            }
+
+            b.Session.Running.ShouldBeNull($"round {round}: the end was read while the session still ran {b.Session.Running?.Name}");
+        }
+    }
+
+    [Fact]
     public async Task Cancel_Should_StopTheJob_WhenStorageThrowsSomethingElseOnCancellation()
     {
         (SyncWorld world, _, Machine b, _) = await Setup();

@@ -355,11 +355,17 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
         return Result.Success();
     }
 
+    /// <summary>
+    /// Runs the job (and the rescan after it). The session is idle again <b>before</b> the last job's end
+    /// event is written: a front end that starts a job as soon as it reads <see cref="JobFinished"/> must
+    /// never be told <see cref="SessionErrors.Busy"/> by the job it was just told had ended.
+    /// </summary>
     private async Task RunAsync(SessionJob job, Func<SessionProgress, CancellationToken, Task<Result<JobResult>>> work, bool rescanAfter, CancellationToken cancellationToken)
     {
+        SessionEvent? ended = null;
         try
         {
-            bool finished = await RunOneAsync(job, work, cancellationToken);
+            (bool finished, ended) = await RunOneAsync(job, work, cancellationToken);
             if (finished && rescanAfter && !cancellationToken.IsCancellationRequested)
             {
                 lock (_gate)
@@ -367,7 +373,8 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
                     _running = SessionJob.Rescan;
                 }
 
-                await RunOneAsync(SessionJob.Rescan, RescanAsync, cancellationToken);
+                _events.Write(ended);
+                (_, ended) = await RunOneAsync(SessionJob.Rescan, RescanAsync, cancellationToken);
             }
         }
         finally
@@ -376,31 +383,29 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
             {
                 _running = null;
             }
+
+            if (ended is not null)
+            {
+                _events.Write(ended);
+            }
         }
     }
 
-    private async Task<bool> RunOneAsync(SessionJob job, Func<SessionProgress, CancellationToken, Task<Result<JobResult>>> work, CancellationToken cancellationToken)
+    /// <summary>Runs one job, writing its start; returns whether it finished and its end event, for the caller to write.</summary>
+    private async Task<(bool Finished, SessionEvent Ended)> RunOneAsync(SessionJob job, Func<SessionProgress, CancellationToken, Task<Result<JobResult>>> work, CancellationToken cancellationToken)
     {
         _events.Write(new JobStarted(job));
         try
         {
             Result<JobResult> result = await work(new SessionProgress(_events, time), cancellationToken);
-            if (result.IsFailure)
-            {
-                _events.Write(new JobFailed(job, result.Error));
-                return false;
-            }
-
-            _events.Write(new JobFinished(job, result.Value));
-            return true;
+            return result.IsFailure ? (false, new JobFailed(job, result.Error)) : (true, new JobFinished(job, result.Value));
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
             // Once the job was asked to stop, any failure is that stop: a storage SDK cancelled during
             // its own retry throws an AggregateException (the failed try and the cancellation), not an
             // OperationCanceledException. Letting it out would fault WhenIdleAsync, and `web` would crash on Quit.
-            _events.Write(new JobCancelled(job));
-            return false;
+            return (false, new JobCancelled(job));
         }
     }
 
