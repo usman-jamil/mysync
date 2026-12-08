@@ -126,6 +126,7 @@ internal sealed class Machine
         services.AddSingleton<ILocalSources>(Sources);
         services.AddSingleton<ILocalFolderFactory>(Destinations);
         services.AddSingleton<IPushRecordSerializer>(PushRecords);
+        services.AddSingleton<IInputSpool>(InputSpool);
         services.AddSingleton<IShareStateStore>(State);
         services.AddSingleton<IFolderLock>(Lock);
         services.AddSingleton<IConflictLog>(ConflictLog);
@@ -153,6 +154,9 @@ internal sealed class Machine
 
     /// <summary>The machine's disk as <c>mysync push</c> sees it (absolute paths; push runs in <see cref="InMemoryLocalSources.CurrentDirectory"/>).</summary>
     public InMemoryLocalSources Sources { get; }
+
+    /// <summary>Where <c>mysync push --stdin</c> keeps standard input until it is uploaded.</summary>
+    public InMemoryInputSpool InputSpool { get; } = new();
 
     public TestPushRecordSerializer PushRecords { get; } = new();
 

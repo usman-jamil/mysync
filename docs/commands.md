@@ -56,7 +56,7 @@ Options for `notes`: `--limit <n>`, `--all`; `notes add`: `--file <path>`; every
 
 Options for `kv set`: `--file <path>`, `--exact`; `kv export`: `--format dotenv|shell|powershell|json`; every `kv` command: `--share <name|id>`. See [Key/value pairs](key-value-pairs.md).
 
-Options for `push`: `--updated-since <duration|time|last>`, `--include <pattern>`, `--exclude <pattern>` (both repeatable), `--max-size <size>`, `--host <name>`, `--create`, `--no-compress` (with `--create`), `--no-info`, `-n, --dry-run`, `--force`. See [Collecting from servers](collecting-from-servers.md).
+Options for `push`: `--updated-since <duration|time|last>`, `--include <pattern>`, `--exclude <pattern>` (both repeatable), `--max-size <size>`, `--stdin <name>` (push standard input as that file: `journalctl -u app | mysync push logs --stdin journal.txt`), `--host <name>`, `--create`, `--no-compress` (with `--create`), `--no-info`, `-n, --dry-run`, `--force`. See [Collecting from servers](collecting-from-servers.md).
 
 Options for `pull`: `--to <folder>`, `--latest`, `--host <name>` (repeatable, with `--latest`), `--overwrite`, `-n, --dry-run`. See [Getting the data back](collecting-from-servers.md#getting-the-data-back) and [Just a copy](just-a-copy.md).
 

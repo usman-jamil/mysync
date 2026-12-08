@@ -39,6 +39,7 @@ public class ErrorCatalogTests
         { StorageErrors.CorruptObject("shares/x/objects/ab/ab", "invalid gzip"), "Storage.CorruptObject" },
         { MySync.Domain.Sync.Push.PushErrors.SourceIsTheShare("/srv/app", "incident-logs"), "Push.SourceIsTheShare" }, // exit 4
         { MySync.Domain.Sync.Push.PushErrors.TargetIsAFile("web01"), "Push.TargetIsAFile" }, // exit 4
+        { MySync.Domain.Sync.Push.PushErrors.SpoolFailed("/tmp", "No space left on device"), "Push.SpoolFailed" }, // exit 4
         { MySync.Domain.Sync.Pull.PullErrors.NoPushes("app-logs"), "Pull.NoPushes" }, // exit 8
         { MySync.Domain.Session.TuiErrors.AlreadyRunning("web", 4242, 54321), "Tui.AlreadyRunning" }, // exit 6
         { MySync.Domain.Session.SessionErrors.Busy("sync"), "Session.Busy" },
@@ -92,6 +93,8 @@ public class ErrorCatalogTests
         MySync.Domain.Sync.Pull.PullErrors.HostNeedsLatest().Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Sync.Push.PushErrors.InvalidPattern("--exclude", "!a", "negated").Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Sync.Push.PushErrors.InvalidSize("0").Type.ShouldBe(ErrorType.Validation);
+        MySync.Domain.Sync.Push.PushErrors.InvalidStdinName("../x", "it leaves the folder").Type.ShouldBe(ErrorType.Validation);
+        MySync.Domain.Sync.Push.PushErrors.StdinCollision("run.log", "run.log").Type.ShouldBe(ErrorType.Validation);
         ConfigurationErrors.WrongRegion("team-shares", "us-east-1", "eu-west-1").Type.ShouldBe(ErrorType.Validation);
         ConfigurationErrors.BucketNotFound("MYSYNC_S3_BUCKET", "team-shares", "us-east-1").Type.ShouldBe(ErrorType.Validation);
         MySync.Domain.Publishing.PublishErrors.NotPublic("team-publish", "https://team-publish.s3.eu-west-1.amazonaws.com").Type.ShouldBe(ErrorType.Validation);

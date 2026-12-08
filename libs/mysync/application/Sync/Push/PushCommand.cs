@@ -28,7 +28,7 @@ namespace MySync.Application.Sync.Push;
 /// deletes, never conflicts, and never reads or writes this machine's sync state.
 /// </summary>
 /// <param name="Share">The share, by name or ID.</param>
-/// <param name="Paths">Files and folders to push; none means the current folder's contents.</param>
+/// <param name="Paths">Files and folders to push; none means the current folder's contents (with <see cref="StdinName"/>: nothing but standard input).</param>
 /// <param name="Host">The host folder's name (<c>--host</c>); the machine name by default.</param>
 /// <param name="Create">Create the share (by name) if it doesn't exist.</param>
 /// <param name="WriteInfo">Add <c>_mysync-push.json</c> to the target folder (off with <c>--no-info</c>).</param>
@@ -58,6 +58,16 @@ public sealed record PushCommand(
     string? MaxSize = null,
     CompressionSetting? Compression = null) : ICommand<PushReport>
 {
+    /// <summary>
+    /// <c>--stdin &lt;name&gt;</c>: push <see cref="StandardInput"/>, read to its end, as this file in the
+    /// push folder. With no <see cref="Paths"/> only that file is pushed (not the current folder). The
+    /// filters don't apply to it; its bytes are stored exactly as they arrive.
+    /// </summary>
+    public string? StdinName { get; init; }
+
+    /// <summary>What <see cref="StdinName"/> reads: the process's standard input, or a stream in tests. Required with it.</summary>
+    public Stream? StandardInput { get; init; }
+
     /// <summary>Any filter option was given.</summary>
     public bool HasFilters => UpdatedSince is not null || Include is { Count: > 0 } || Exclude is { Count: > 0 } || MaxSize is not null;
 }
@@ -96,6 +106,9 @@ public sealed record PushReport(
     ImmutableArray<string> Planned,
     CompressionSetting Compression)
 {
+    /// <summary>The file pushed from standard input (<c>--stdin</c>): its name in the push folder and size; <c>null</c> without it.</summary>
+    public PushStdinReport? Stdin { get; init; }
+
     /// <summary>No file to push (after skips): nothing was committed.</summary>
     public bool NothingToPush => Files == 0;
 
@@ -116,6 +129,10 @@ public sealed record PushReport(
         return ShareId is { } id ? ShareReference.For(id) : null;
     }
 }
+
+/// <param name="Name">Where it is in the push folder.</param>
+/// <param name="Bytes">How many bytes arrived on standard input.</param>
+public sealed record PushStdinReport(string Name, long Bytes);
 
 internal sealed class PushCommandValidator : AbstractValidator<PushCommand>
 {
@@ -146,6 +163,18 @@ internal sealed class PushCommandValidator : AbstractValidator<PushCommand>
             }
         });
 
+        RuleFor(command => command.StdinName).Custom((value, context) =>
+        {
+            if (value is not null && PushStdin.ParseName(value) is { IsFailure: true } parsed)
+            {
+                context.AddFailure(Failure(nameof(PushCommand.StdinName), parsed.Error));
+            }
+        });
+        RuleFor(command => command.StandardInput)
+            .NotNull()
+            .When(command => command.StdinName is not null)
+            .WithMessage("--stdin needs standard input.");
+
         RuleForEach(command => command.Include).Custom((pattern, context) => CheckPattern(PushPatterns.IncludeOption, pattern, context));
         RuleForEach(command => command.Exclude).Custom((pattern, context) => CheckPattern(PushPatterns.ExcludeOption, pattern, context));
     }
@@ -164,6 +193,7 @@ internal sealed class PushCommandValidator : AbstractValidator<PushCommand>
 
 internal sealed class PushCommandHandler(
     ILocalSources sources,
+    IInputSpool spool,
     IShareStore store,
     IAliasStore aliases,
     ShareResolver resolver,
@@ -207,6 +237,7 @@ internal sealed class PushCommandHandler(
             return Result.Failure<PushReport>(target.Error);
         }
 
+        SharePath? stdin = command.StdinName is { } stdinName ? PushStdin.ParseName(stdinName).Value : null;
         Result<PickedSources> picked = PickSources(command);
         if (picked.IsFailure)
         {
@@ -267,9 +298,33 @@ internal sealed class PushCommandHandler(
         List<string> warnings = [.. selected.Warnings];
         WarnIfCompressIgnored(command, share, warnings);
 
-        if (selected.Files.IsEmpty)
+        if (stdin is not null)
+        {
+            Result apart = PushStdin.CheckCollision(stdin, [.. selected.Files.Select(file => file.Path), .. selected.EmptyFolders]);
+            if (apart.IsFailure)
+            {
+                return Result.Failure<PushReport>(apart.Error);
+            }
+        }
+        else if (selected.Files.IsEmpty)
         {
             return NothingToPush(share, command, target.Value, skipped, warnings, created: share is null && command.DryRun, filters);
+        }
+
+        // Standard input is read to its end before anything is uploaded (a dry run too, so the command
+        // on the left of the pipe isn't cut off): its hash, the object's key, is known only then.
+        Result<ISpooledInput?> spooledInput = await SpoolAsync(command, stdin, cancellationToken);
+        if (spooledInput.IsFailure)
+        {
+            return Result.Failure<PushReport>(spooledInput.Error);
+        }
+
+        await using ISpooledInput? spooled = spooledInput.Value;
+        PushInput? input = stdin is not null && spooled is not null ? new PushInput(stdin, spooled, Now()) : null;
+        PushStdinReport? stdinReport = input is null ? null : new PushStdinReport(input.Path.Value, input.Spool.Size);
+        if (input is { Spool.Size: 0 })
+        {
+            warnings.Add(PushStdin.EmptyWarning(input.Path));
         }
 
         bool created = false;
@@ -301,12 +356,12 @@ internal sealed class PushCommandHandler(
         }
 
         CompressionSetting compression = CompressionOf(share, command);
-        PushFilesOutcome read = await files.RunAsync(share?.ShareId, selected.Files, compression, upload: !command.DryRun, progress, parallelism, cancellationToken);
+        PushFilesOutcome read = await files.RunAsync(share?.ShareId, selected.Files, input, compression, upload: !command.DryRun, progress, parallelism, cancellationToken);
         skipped.AddRange(read.Skipped);
 
         if (read.Files.Count == 0)
         {
-            return NothingToPush(share, command, target.Value, skipped, warnings, created: created || share is null && command.DryRun, filters);
+            return NothingToPush(share, command, target.Value, skipped, warnings, created: created || share is null && command.DryRun, filters, stdinReport);
         }
 
         List<PushedEntry> pushed = [
@@ -327,14 +382,28 @@ internal sealed class PushCommandHandler(
             {
                 IgnoredByShare ignored = await CheckShareIgnoreAsync(share, share.Head.Manifest, folder.Value, pushed, cancellationToken);
                 warnings.AddRange(ignored.Warnings);
-                return Report(share, command, folder.Value, share.Head.Manifest.Revision, committed: false, created: false, read, 0, skipped, warnings, ignored.Count, filters);
+                return Report(share, command, folder.Value, share.Head.Manifest.Revision, committed: false, created: false, read, 0, skipped, warnings, ignored.Count, filters, stdinReport);
             }
 
-            return Report(null, command, folder.Value, null, committed: false, created: true, read, 0, skipped, warnings, 0, filters);
+            return Report(null, command, folder.Value, null, committed: false, created: true, read, 0, skipped, warnings, 0, filters, stdinReport);
         }
 
-        IReadOnlyList<string> sourcePaths = [.. picked.Value.Chosen.Select(source => source.Info.FullPath)];
-        return await CommitAsync(command, share!, target.Value, started, sourcePaths, pushed, withRecord, read, skipped, warnings, created, filters, progress, cancellationToken);
+        IReadOnlyList<string> sourcePaths = [
+            .. picked.Value.Chosen.Select(source => source.Info.FullPath),
+            .. stdinReport is null ? [] : new[] { PushStdin.SourceLabel }];
+        return await CommitAsync(command, share!, target.Value, started, sourcePaths, pushed, withRecord, read, skipped, warnings, created, filters, stdinReport, progress, cancellationToken);
+    }
+
+    /// <returns>Standard input spooled (<c>--stdin</c>), or <c>null</c> without it.</returns>
+    private async Task<Result<ISpooledInput?>> SpoolAsync(PushCommand command, SharePath? stdin, CancellationToken cancellationToken)
+    {
+        if (stdin is null)
+        {
+            return Result.Success<ISpooledInput?>(null);
+        }
+
+        Result<ISpooledInput> spooled = await spool.SpoolAsync(command.StandardInput!, cancellationToken);
+        return spooled.IsSuccess ? Result.Success<ISpooledInput?>(spooled.Value) : Result.Failure<ISpooledInput?>(spooled.Error);
     }
 
     // The sources as given, each checked and mapped to where it lands, before anything is read.
@@ -342,7 +411,11 @@ internal sealed class PushCommandHandler(
     {
         List<(LocalSourceInfo Info, PushSourceRoot Root)> chosen = [];
 
-        if (command.Paths.Count == 0)
+        if (command.Paths.Count == 0 && command.StdinName is not null)
+        {
+            // Only standard input: a pipe run from the wrong folder must not upload that folder.
+        }
+        else if (command.Paths.Count == 0)
         {
             LocalSourceInfo current = sources.CurrentFolder();
             chosen.Add((current, PushSourceLayout.CurrentFolder(current.FullPath)));
@@ -528,6 +601,7 @@ internal sealed class PushCommandHandler(
         List<string> warnings,
         bool created,
         FilterSummary filters,
+        PushStdinReport? stdin,
         ISyncProgressReporter progress,
         CancellationToken cancellationToken)
     {
@@ -550,7 +624,7 @@ internal sealed class PushCommandHandler(
                 List<PushedEntry> entries = [.. pushed];
                 if (withRecord)
                 {
-                    PushedEntry? record = await UploadRecordAsync(share, head.Manifest, target, started, sourcePaths, folder.Value, read, skipped, filters, sent, ct);
+                    PushedEntry? record = await UploadRecordAsync(share, head.Manifest, target, started, sourcePaths, folder.Value, read, skipped, filters, stdin, sent, ct);
                     recordLeftOut = record is null;
                     if (record is not null)
                     {
@@ -594,7 +668,7 @@ internal sealed class PushCommandHandler(
         IgnoredByShare ignored = await CheckShareIgnoreAsync(share, done.Remote.Manifest, committedFolder!, pushed, cancellationToken);
         warnings.AddRange(ignored.Warnings);
 
-        return Report(share, command, committedFolder!, done.Committed!.Revision, committed: true, created, read, done.Attempts, skipped, warnings, ignored.Count, filters);
+        return Report(share, command, committedFolder!, done.Committed!.Revision, committed: true, created, read, done.Attempts, skipped, warnings, ignored.Count, filters, stdin);
     }
 
     /// <returns>The record's entry, or <c>null</c> if it couldn't be uploaded (the push goes on without it).</returns>
@@ -608,6 +682,7 @@ internal sealed class PushCommandHandler(
         PushFilesOutcome read,
         IReadOnlyList<SkippedPath> skipped,
         FilterSummary filters,
+        PushStdinReport? stdin,
         HashSet<Domain.Content.ContentHash> sent,
         CancellationToken cancellationToken)
     {
@@ -625,7 +700,8 @@ internal sealed class PushCommandHandler(
             read.Files.Sum(file => file.Entry.Size),
             [.. skipped.Select(skip => new PushRecordSkip(skip.Path, SkipCauseCodes.Of(skip.Cause), skip.Detail))],
             filters.Settings,
-            filters.Settings is null ? null : filters.FilteredOut);
+            filters.Settings is null ? null : filters.FilteredOut,
+            stdin is null ? null : new PushRecordStdin(stdin.Name, stdin.Bytes));
 
         byte[] bytes = recordSerializer.Serialize(record);
         using MemoryStream content = new(bytes, writable: false);
@@ -773,7 +849,8 @@ internal sealed class PushCommandHandler(
         }
     }
 
-    private static PushReport NothingToPush(PushShare? share, PushCommand command, PushTarget target, List<SkippedPath> skipped, List<string> warnings, bool created, FilterSummary filters) =>
+    private static PushReport NothingToPush(
+        PushShare? share, PushCommand command, PushTarget target, List<SkippedPath> skipped, List<string> warnings, bool created, FilterSummary filters, PushStdinReport? stdin = null) =>
         new(
             share?.ShareId,
             share?.Name ?? command.Share.Name,
@@ -793,7 +870,10 @@ internal sealed class PushCommandHandler(
             filters.Settings,
             filters.FilteredOut,
             [],
-            CompressionOf(share, command));
+            CompressionOf(share, command))
+        {
+            Stdin = stdin,
+        };
 
     private static PushReport Report(
         PushShare? share,
@@ -807,7 +887,8 @@ internal sealed class PushCommandHandler(
         List<SkippedPath> skipped,
         List<string> warnings,
         int ignored,
-        FilterSummary filters)
+        FilterSummary filters,
+        PushStdinReport? stdin)
     {
         List<CapturedFile> sentFiles = [.. read.Files.Where(file => file.Uploaded)];
         List<CapturedFile> storedFiles = [.. read.Files.Where(file => !file.Uploaded)];
@@ -831,7 +912,10 @@ internal sealed class PushCommandHandler(
             filters.Settings,
             filters.FilteredOut,
             command.DryRun ? [.. read.Files.Select(file => file.Path.Value)] : [],
-            CompressionOf(share, command));
+            CompressionOf(share, command))
+        {
+            Stdin = stdin,
+        };
     }
 
     /// <summary>

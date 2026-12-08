@@ -64,6 +64,7 @@ internal sealed class WebMachine
         services.AddSingleton<ILocalSources>(Sources);
         services.AddSingleton<ILocalFolderFactory>(new InMemoryLocalFolderFactory(world.Clock));
         services.AddSingleton<IPushRecordSerializer>(new TestPushRecordSerializer());
+        services.AddSingleton<IInputSpool>(new InMemoryInputSpool());
         services.AddSingleton<IShareStateStore>(new InMemoryShareStateStore());
         services.AddSingleton<IFolderLock>(new InMemoryFolderLock());
         services.AddSingleton<IConflictLog>(new RecordingConflictLog());

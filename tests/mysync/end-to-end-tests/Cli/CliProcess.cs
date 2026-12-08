@@ -27,6 +27,9 @@ internal static class CliProcess
 
     private static readonly Lazy<string[]> Command = new(FindCommand);
 
+    /// <summary>How <c>mysync</c> is started here: the binary in <see cref="BinaryVariable"/>, or <c>dotnet</c> and <c>mysync.dll</c>.</summary>
+    public static IReadOnlyList<string> CommandLine => Command.Value;
+
     /// <summary>A published binary runs (see <see cref="BinaryVariable"/>), not <c>dotnet mysync.dll</c>.</summary>
     public static bool IsPublishedBinary => Environment.GetEnvironmentVariable(BinaryVariable) is { Length: > 0 };
 
@@ -143,6 +146,37 @@ internal static class CliProcess
             start.ArgumentList.Add(argument);
         }
 
+        return Cleaned(start, environment);
+    }
+
+    /// <summary>
+    /// Any other program (a shell running documented mysync lines) started like <see cref="StartInfo"/>:
+    /// in that folder, everything redirected, the developer's own settings removed, <paramref name="environment"/> added.
+    /// </summary>
+    public static Task<(CliResult Result, byte[] StdOut)> RunOtherAsync(
+        string program, IEnumerable<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string?> environment, byte[]? input = null)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(environment);
+        ProcessStartInfo start = new(program)
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+        };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        return RunStartedAsync(Cleaned(start, environment), input);
+    }
+
+    private static ProcessStartInfo Cleaned(ProcessStartInfo start, IReadOnlyDictionary<string, string?> environment)
+    {
         foreach (string name in start.Environment.Keys.ToList())
         {
             if (name.StartsWith("MYSYNC_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("AZURE_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("DOTNET_ENVIRONMENT", StringComparison.OrdinalIgnoreCase)
@@ -168,10 +202,12 @@ internal static class CliProcess
     /// The same run with <paramref name="input"/> piped into standard input and then closed (for
     /// <c>notes add</c> and <c>kv set</c>); <c>null</c>: closed at once, as with no pipe at all.
     /// </summary>
-    public static async Task<(CliResult Result, byte[] StdOut)> RunWithInputAsync(
-        string workingDirectory, IReadOnlyDictionary<string, string?> environment, byte[]? input, params string[] arguments)
+    public static Task<(CliResult Result, byte[] StdOut)> RunWithInputAsync(
+        string workingDirectory, IReadOnlyDictionary<string, string?> environment, byte[]? input, params string[] arguments) =>
+        RunStartedAsync(StartInfo(workingDirectory, environment, arguments), input);
+
+    private static async Task<(CliResult Result, byte[] StdOut)> RunStartedAsync(ProcessStartInfo start, byte[]? input)
     {
-        ProcessStartInfo start = StartInfo(workingDirectory, environment, arguments);
         using Process process = Process.Start(start)!;
         Task<byte[]> stdoutRead = ReadAllAsync(process.StandardOutput.BaseStream);
         Task<string> stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
@@ -233,19 +269,28 @@ internal static class CliProcess
         return [Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", FindCli()];
     }
 
+    /// <summary>The repository's root, where <c>mysync.slnx</c> is.</summary>
+    public static string RepositoryRoot
+    {
+        get
+        {
+            DirectoryInfo repository = new(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(repository.FullName, "mysync.slnx")))
+            {
+                repository = repository.Parent ?? throw new DirectoryNotFoundException("mysync.slnx not found above the test output.");
+            }
+
+            return repository.FullName;
+        }
+    }
+
     // <repo>/tests/.../bin/<Configuration>/<framework>/ → <repo>/apps/mysync/bin/<Configuration>/<framework>/mysync.dll
     private static string FindCli()
     {
         DirectoryInfo output = new(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
         string framework = output.Name;
         string configuration = output.Parent!.Name;
-        DirectoryInfo repository = output;
-        while (!File.Exists(Path.Combine(repository.FullName, "mysync.slnx")))
-        {
-            repository = repository.Parent ?? throw new DirectoryNotFoundException("mysync.slnx not found above the test output.");
-        }
-
-        string cli = Path.Combine(repository.FullName, "apps", "mysync", "bin", configuration, framework, "mysync.dll");
+        string cli = Path.Combine(RepositoryRoot, "apps", "mysync", "bin", configuration, framework, "mysync.dll");
 
         return File.Exists(cli) ? cli : throw new FileNotFoundException($"Build the CLI first: {cli} is missing.", cli);
     }

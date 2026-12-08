@@ -37,6 +37,7 @@ internal static class PushReportView
             AnsiConsole.MarkupLine(
                 $"Would push {Files(report.Files)} ({ConsoleOutput.Bytes(report.Bytes)}) to {ConsoleOutput.Value(share)}, folder {ConsoleOutput.Value(report.Target)}/{ConsoleOutput.Value(create)} — nothing was changed.");
             AnsiConsole.MarkupLine(ConsoleOutput.Muted($"  {report.Uploaded.Files} to upload ({ConsoleOutput.Bytes(report.Uploaded.Bytes)}), {report.AlreadyStored.Files} already stored"));
+            RenderStdin(report);
             RenderFilters(report);
 
             // With filters, which files made it through is the point of a dry run.
@@ -58,6 +59,7 @@ internal static class PushReportView
             ? $"[green]Created share {ConsoleOutput.Value(share)}[/] and pushed {ConsoleOutput.Value(counts)}"
             : $"[green]Pushed[/] {ConsoleOutput.Value(counts)} to {ConsoleOutput.Value(share)}");
         AnsiConsole.MarkupLine($"  {ConsoleOutput.Label("folder: ")} {ConsoleOutput.Value(report.Target)}/");
+        RenderStdin(report);
         RenderFilters(report);
         AnsiConsole.MarkupLine($"  {ConsoleOutput.Label("revision")} {report.Revision}");
         RenderHandOff(report, share, "Get them with", "Then remove it");
@@ -90,6 +92,15 @@ internal static class PushReportView
         foreach ((string label, string command) in lines)
         {
             AnsiConsole.MarkupLine($"{label.PadRight(width)}  {ConsoleOutput.Value(command)}");
+        }
+    }
+
+    /// <summary><c>  from standard input: run.log (38 KB)</c>, with <c>--stdin</c>.</summary>
+    private static void RenderStdin(PushReport report)
+    {
+        if (report.Stdin is { } stdin)
+        {
+            AnsiConsole.MarkupLine($"  {ConsoleOutput.Label("from standard input:")} {ConsoleOutput.Value(PathErrors.Display(stdin.Name))} ({ConsoleOutput.Bytes(stdin.Bytes)})");
         }
     }
 

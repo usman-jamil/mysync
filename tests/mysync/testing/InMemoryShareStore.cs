@@ -45,6 +45,9 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
     /// <summary>What <see cref="CountRecoverableCopiesAsync"/> reports: simulates an account with soft delete or versioning.</summary>
     public int RecoverableCopies { get; set; }
 
+    /// <summary>Runs before each object upload; return an error to make it fail (the network dropped mid-upload).</summary>
+    public Func<ContentHash, Error?>? BeforeUploadObject { get; set; }
+
     /// <summary>Runs before each object delete; return an error to make it fail (an interrupted <c>mysync delete</c>).</summary>
     public Func<ContentHash, Error?>? BeforeDeleteObject { get; set; }
 
@@ -289,6 +292,10 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
         Interlocked.Increment(ref _writes);
         ArgumentNullException.ThrowIfNull(upload);
         string name = ShareLayout.For(shareId).ObjectBlob(hash);
+        if (BeforeUploadObject?.Invoke(hash) is { } refused)
+        {
+            return Result.Failure(refused);
+        }
 
         lock (_gate)
         {

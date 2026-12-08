@@ -466,6 +466,17 @@ jobs:
           `mysync gc` removes stored files no recent revision uses, and `mysync delete --yes` removes a share
           for every machine (local files stay). Every command takes `--json`.
 
+          ### `push --stdin`: a command's output, without a temporary file
+
+          - `journalctl -u app | mysync push logs --stdin journal.txt` pushes what you pipe in as one file of the push folder,
+            byte for byte. With no paths only that file is pushed; with paths it joins them in the same folder and revision.
+          - It is kept in the temp folder (readable by you only) until uploaded, then removed, also after a failure or Ctrl+C,
+            so that much free space is needed there. Empty input pushes an empty file with a warning.
+            Filters don't apply to it. A terminal instead of a pipe stops at once (exit 2); nothing waits for typing.
+          - The summary says `from standard input: <name> (<size>)`, `--json` has `stdin`, and the push record lists it.
+          - The guide gives tested lines for sh, bash, zsh, PowerShell 7, Windows PowerShell 5.1 (which re-encodes pipes,
+            so it goes through cmd) and cmd, including how to keep the command's exit code.
+
           ### `mysync web`: the folder in your browser
 
           - `mysync web` in a share's folder prints a link and opens it: every file's status, sync with live progress,

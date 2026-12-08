@@ -154,6 +154,7 @@ internal static partial class JsonOutput
                     : null,
                 new PushFilteredOutJson(
                     report.FilteredOut.Total, report.FilteredOut.NotChanged, report.FilteredOut.NotIncluded, report.FilteredOut.Excluded, report.FilteredOut.TooLarge),
+                report.Stdin is { } stdin ? new PushStdinJson(stdin.Name, stdin.Bytes) : null,
                 report.HandOff?.PullCommand,
                 report.HandOff?.DeleteCommand,
                 exitCode),
@@ -753,6 +754,7 @@ internal sealed record PushJson(
     string Compression,
     PushFiltersJson? Filters,
     PushFilteredOutJson FilteredOut,
+    PushStdinJson? Stdin,
     string? PullCommand,
     string? DeleteCommand,
     int ExitCode);
@@ -762,6 +764,9 @@ internal sealed record PushJson(
 internal sealed record PushFiltersJson(string? UpdatedSince, string? UpdatedSinceSpec, List<string> Include, List<string> Exclude, long? MaxSizeBytes);
 
 internal sealed record PushFilteredOutJson(int Total, int NotChanged, int NotIncluded, int Excluded, int TooLarge);
+
+/// <summary><c>--stdin</c>: the file standard input was pushed as, and how many bytes arrived; <c>null</c> without it.</summary>
+internal sealed record PushStdinJson(string Name, long Bytes);
 
 /// <param name="Selected">Each share path taken and where it landed, relative to <paramref name="Destination"/> (empty strings: the whole share, the destination root).</param>
 internal sealed record PullJson(

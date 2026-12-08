@@ -43,6 +43,7 @@ internal static class ExitCodes
             "Storage.ClockSkew" => UsageOrConfiguration, // this machine's setup, like a configuration error
             "Shares.FolderNotEmpty" or "Shares.AlreadyAShare" or "Shares.NotAShare" or "Shares.UnsafeRoot" or "Shares.NameTaken" => FolderPrecondition,
             "Push.SourceIsTheShare" or "Push.TargetIsAFile" => FolderPrecondition,
+            "Push.SpoolFailed" => FolderPrecondition, // this machine's temp folder: full, or not writable
             "Pull.DestinationOccupied" or "Pull.DestinationIsTheShare" => FolderPrecondition,
             "Clone.TargetIsAFile" or "Clone.InsideAShare" or "Clone.CannotCreate" => FolderPrecondition,
             "Pull.NoPushes" => NotFoundOrUnauthorized,

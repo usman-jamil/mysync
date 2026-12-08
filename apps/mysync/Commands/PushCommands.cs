@@ -12,6 +12,13 @@ internal sealed class PushCommands(CommandRunner runner)
     private static readonly Error PushNeedsShare = Error.Validation(
         "Cli.PushNeedsShare", "Name the share to push into: mysync push <name|shareId> [<path>...]");
 
+    private static readonly Error StdinTwice = Error.Validation(
+        "Cli.StdinTwice", "--stdin can be given once: standard input is one stream, pushed as one file.");
+
+    private static readonly Error StdinIsATerminal = Error.Validation(
+        "Cli.StdinIsATerminal",
+        "--stdin reads standard input, but it is a terminal, and mysync never waits for typing. Pipe a command into it: journalctl -u app | mysync push <share> --stdin journal.txt");
+
     /// <summary>
     /// Upload files into a new folder (host/UTC time) of an existing share. Never downloads,
     /// deletes or conflicts, and keeps no state on this machine.
@@ -29,6 +36,7 @@ internal sealed class PushCommands(CommandRunner runner)
     /// <param name="include">Only files matching this pattern (.mysyncignore syntax, against the path under the target folder); repeatable.</param>
     /// <param name="exclude">Leave out files matching this pattern; repeatable; wins over --include.</param>
     /// <param name="maxSize">Leave out files larger than this (500MB, 1.5GB; 1 KB = 1024 B).</param>
+    /// <param name="stdin">Push standard input as this file in the push folder, e.g. journalctl -u app | mysync push logs --stdin journal.txt. With no paths, only that file is pushed.</param>
     /// <param name="cancellationToken">Ctrl+C.</param>
     [Command("push")]
     public Task<int> Push(
@@ -43,6 +51,7 @@ internal sealed class PushCommands(CommandRunner runner)
         string[]? include = null,
         string[]? exclude = null,
         string? maxSize = null,
+        string[]? stdin = null,
         [Hidden] bool compress = false,
         CancellationToken cancellationToken = default,
         [Argument] params string[] paths) =>
@@ -56,6 +65,18 @@ internal sealed class PushCommands(CommandRunner runner)
             if (CompressionOption.BothGiven(compress, noCompress))
             {
                 return runner.Fail(CompressionOption.Conflict);
+            }
+
+            if (stdin is { Length: > 1 })
+            {
+                return runner.Fail(StdinTwice);
+            }
+
+            // Never wait for typing: a terminal on standard input is a mistake, said at once.
+            string? stdinName = stdin is [{ } given] ? given : null;
+            if (stdinName is not null && !Console.IsInputRedirected)
+            {
+                return runner.Fail(StdinIsATerminal);
             }
 
             Result<ShareReference> reference = ShareReference.Parse(share);
@@ -77,7 +98,10 @@ internal sealed class PushCommands(CommandRunner runner)
                 Exclude = exclude ?? [],
                 MaxSize = maxSize,
                 Compression = CompressionOption.Setting(compress, noCompress),
+                StdinName = stdinName,
             };
+            await using Stream? input = stdinName is null ? null : Console.OpenStandardInput();
+            command = command with { StandardInput = input };
             Result<PushReport> pushed = await SyncProgressDisplay.RunAsync(runner.Options, progress =>
                 runner.SendAsync<PushCommand, PushReport>(command with { Progress = progress }, cancellationToken));
             if (pushed.IsFailure && compress && !runner.Options.Json)

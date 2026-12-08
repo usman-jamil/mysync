@@ -115,6 +115,48 @@ public class PushRecordSerializerTests
     }
 
     [Fact]
+    public void ARecordWithStandardInput_Should_ListItAsASource_AndAddItsNameAndSize_Last()
+    {
+        PushRecord record = new(
+            "web01", "svc-deploy", "Ubuntu 24.04.1 LTS (linux-x64)", "0.22.0",
+            new DateTimeOffset(2026, 12, 8, 8, 47, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 8, 8, 47, 2, TimeSpan.Zero),
+            ["/var/log/app", PushStdin.SourceLabel],
+            "web01/20261208-084700Z",
+            2,
+            38912,
+            [],
+            Stdin: new PushRecordStdin("journal.txt", 38000));
+
+        string json = Encoding.UTF8.GetString(new PushRecordSerializer().Serialize(record));
+
+        json.ShouldBe("""
+            {
+              "formatVersion": 1,
+              "host": "web01",
+              "user": "svc-deploy",
+              "os": "Ubuntu 24.04.1 LTS (linux-x64)",
+              "mysyncVersion": "0.22.0",
+              "startedUtc": "2026-12-08T08:47:00Z",
+              "finishedUtc": "2026-12-08T08:47:02Z",
+              "sources": [
+                "/var/log/app",
+                "standard input"
+              ],
+              "target": "web01/20261208-084700Z",
+              "files": 2,
+              "bytes": 38912,
+              "skipped": [],
+              "stdin": {
+                "name": "journal.txt",
+                "bytes": 38000
+              }
+            }
+
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AFilterWithoutACutoff_Should_WriteNulls()
     {
         PushRecord record = new("h", "u", "os", "1.0.0", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, [], "h/19700101-000000Z", 0, 0, [],

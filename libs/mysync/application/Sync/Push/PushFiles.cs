@@ -28,9 +28,11 @@ internal sealed class PushFiles(ILocalSources sources, IContentHasher hasher, IS
 
     /// <param name="shareId">Where to upload, or check what is stored; <c>null</c> for a share that doesn't exist yet (a dry run of <c>--create</c>).</param>
     /// <param name="upload">False for a dry run: files are read and hashed, nothing is sent.</param>
+    /// <param name="input">Standard input, already spooled and hashed (<c>--stdin</c>), or <c>null</c>.</param>
     public async Task<PushFilesOutcome> RunAsync(
         ShareId? shareId,
         IReadOnlyList<SourceFile> files,
+        PushInput? input,
         CompressionSetting compression,
         bool upload,
         ISyncProgressReporter progress,
@@ -40,7 +42,10 @@ internal sealed class PushFiles(ILocalSources sources, IContentHasher hasher, IS
         if (upload)
         {
             progress.PhaseStarted(SyncPhase.Uploading);
-            progress.TransfersPlanned(TransferDirection.Upload, files.Count, files.Sum(file => file.Size));
+            progress.TransfersPlanned(
+                TransferDirection.Upload,
+                files.Count + (input is null ? 0 : 1),
+                files.Sum(file => file.Size) + (input?.Spool.Size ?? 0));
         }
 
         ContentHash empty = await hasher.HashAsync(Stream.Null, cancellationToken);
@@ -74,6 +79,23 @@ internal sealed class PushFiles(ILocalSources sources, IContentHasher hasher, IS
                     }
                 }
             });
+
+        if (input is not null)
+        {
+            Result<CapturedFile> one = await InputAsync(shareId, input, compression, upload, progress, cancellationToken);
+            if (one.IsFailure)
+            {
+                skipped.Add(ObjectTransfers.Skip(input.Path, one.Error));
+            }
+            else
+            {
+                captured.Add(one.Value);
+                if (one.Value.Uploaded && upload)
+                {
+                    sent.Add(one.Value.Entry.Sha256);
+                }
+            }
+        }
 
         return new PushFilesOutcome(
             [.. captured.OrderBy(file => file.Path, SharePath.OrdinalComparer)],
@@ -137,6 +159,40 @@ internal sealed class PushFiles(ILocalSources sources, IContentHasher hasher, IS
             UnstableCode, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{detail}, {MaxReadAttempts} times")));
     }
 
+    // Spooled: hash and size are known, and the bytes can't change, so there is nothing to capture or retry.
+    private async Task<Result<CapturedFile>> InputAsync(
+        ShareId? shareId, PushInput input, CompressionSetting compression, bool upload, ISyncProgressReporter progress, CancellationToken cancellationToken)
+    {
+        Result<FileEntry> created = FileEntry.Create(input.Spool.Sha256, input.Spool.Size, input.EndedUtc, executable: false);
+        if (created.IsFailure)
+        {
+            return Result.Failure<CapturedFile>(created.Error);
+        }
+
+        FileEntry entry = created.Value;
+        if (shareId is null)
+        {
+            return new CapturedFile(input.Path, entry, Uploaded: true, entry.Size);
+        }
+
+        if (!upload)
+        {
+            Result<bool> stored = await store.ObjectExistsAsync(shareId, entry.Sha256, cancellationToken);
+            if (stored.IsFailure)
+            {
+                return Result.Failure<CapturedFile>(stored.Error);
+            }
+
+            long wouldSend = stored.Value ? 0 : entry.Size;
+            return new CapturedFile(input.Path, entry, Uploaded: !stored.Value, wouldSend);
+        }
+
+        Result<long?> sent = await transfers.UploadOneAsync(shareId, input.Path, entry, input.Spool.OpenAsync, compression, progress, cancellationToken);
+        return sent.IsSuccess
+            ? new CapturedFile(input.Path, entry, sent.Value is not null, sent.Value ?? 0)
+            : Result.Failure<CapturedFile>(sent.Error);
+    }
+
     /// <returns>The entry for exactly the bytes that were there when the file was opened, or <c>null</c> if fewer were left to read.</returns>
     private async Task<Result<FileEntry?>> CaptureAsync(SourceFile file, ContentHash empty, CancellationToken cancellationToken)
     {
@@ -195,6 +251,9 @@ internal sealed class PushFiles(ILocalSources sources, IContentHasher hasher, IS
 /// <param name="Uploaded">True if this run sent it (or, in a dry run, would); false if the share already stored it.</param>
 /// <param name="StoredBytes">What went over the wire (compressed size for a gzip object).</param>
 internal sealed record CapturedFile(SharePath Path, FileEntry Entry, bool Uploaded, long StoredBytes);
+
+/// <summary>Standard input for <c>--stdin</c>: where it goes in the push folder, its spooled bytes, and when it ended (the entry's modified time).</summary>
+internal sealed record PushInput(SharePath Path, ISpooledInput Spool, DateTimeOffset EndedUtc);
 
 /// <param name="Sent">Objects this run stored: removed again if the share turns out to be deleted.</param>
 internal sealed record PushFilesOutcome(IReadOnlyList<CapturedFile> Files, IReadOnlyList<SkippedPath> Skipped, IReadOnlyCollection<ContentHash> Sent);

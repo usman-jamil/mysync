@@ -33,6 +33,7 @@ incident-logs/
 - **Getting the files:** paste the printed `mysync pull` command on the laptop, in any folder: it downloads that one push folder and nothing else, with no clone needed ([Getting the data back](#getting-the-data-back)). People who keep a clone of the share get every pushed folder with `mysync sync` (or a first `mysync clone incident-logs`); there the pushed folders are ordinary synced files: edit or delete them and sync as usual.
 - **The printed command works on any OS:** the folder is written with `/`, and put in double quotes when it has anything but letters, digits, `.`, `_`, `/` and `-` (a `--host` with a space). A host name with `"`, `$`, `` ` ``, `%` or `!` in it can't be written safely for every shell: then no command is printed, only `Get them with mysync pull <share> and the folder above.` With `--json`, the command is `pullCommand`.
 - **A new share:** `--create` creates the share (by name) if it doesn't exist yet, with [compression](compression.md) on like every new share (good for logs); add `--no-compress` to create it with compression off. For a share that already exists, the option changes nothing: the share's own setting applies, and asking for the other one warns and points to `mysync compression on|off --share <name>`. The old `--compress` is still accepted and only warns.
+- **A command's output:** `--stdin <name>` pushes what you pipe in as one file ([Sending a command's output](#sending-a-commands-output)).
 - **Trying it first:** `-n, --dry-run` reads the files and shows the target folder and what would be uploaded, without changing anything.
 - **Refused:** pushing a folder that already syncs with that share (use `mysync sync` there), and the home folder or a drive root without `--force`.
 - Files that can't be read (locked, removed meanwhile, symlinks) are skipped and listed; the rest is pushed and the exit code is 9.
@@ -103,6 +104,136 @@ Good to know:
 - A changed file is pushed whole: a log that grew is uploaded in full again, into the new folder.
 - A filtered push folder holds only part of the source (its `_mysync-push.json` says which filters were used), and files deleted on the server aren't recorded anywhere.
 - Pushing into a share that people sync puts the pushed folders on every one of their machines, and the share's `.mysyncignore` and `.gitignore` decide what they download (push warns when it matches pushed files). For collecting from servers, a share of its own is usually better.
+
+## Sending a command's output
+
+`--stdin <name>` pushes what a command writes, without a temporary file of your own: mysync reads its standard input to the end and pushes it as one file, `<name>`, in the push folder.
+
+```text
+$ journalctl -u app --since today | mysync push incident-logs --stdin journal.txt
+Pushed 1 file (18.4 MB; 1 uploaded, 0 already stored, sent 2.1 MB) to incident-logs
+  folder:  web01/20261208-093012Z/
+  from standard input: journal.txt (18.4 MB)
+  revision 43
+Get them with:  mysync pull incident-logs web01/20261208-093012Z
+```
+
+The blocks below use `./collect` for the command whose output you want: `journalctl -u app`, `docker logs web`, `kubectl describe pod web-0`, a script of your own. Each block is complete for its shell, and every line in them is run by mysync's tests, as written, through that shell.
+
+**sh, bash and zsh** (Linux, macOS):
+
+```sh
+# The output only
+./collect | mysync push incident-logs --stdin run.log
+
+# Output and errors together, in the order they were written
+./collect 2>&1 | mysync push incident-logs --stdin run.log
+
+# With a folder: one push folder, one revision
+./collect 2>&1 | mysync push incident-logs --stdin run.log logs
+```
+
+A pipeline's exit code is its last command's, mysync's. To get `collect`'s, in bash and zsh:
+
+```bash
+set -o pipefail
+./collect | mysync push incident-logs --stdin run.log
+echo "exit code: $?"
+```
+
+(`pipefail` gives the last failing command's code; `${PIPESTATUS[0]}` in bash and `$pipestatus[1]` in zsh give `collect`'s alone.) Plain `sh` has neither, so write it down on the way:
+
+```sh
+{ ./collect; echo "$?" > collect.status; } | mysync push incident-logs --stdin run.log
+echo "collect exited $(cat collect.status)"
+```
+
+Or in two steps, with output and errors in separate files:
+
+```sh
+./collect > run.log 2> errors.log
+echo "collect exited $?"
+mysync push incident-logs run.log errors.log
+```
+
+**PowerShell 7** (Windows, Linux, macOS; 7.4 or later, which passes bytes between programs unchanged):
+
+```powershell
+# The output only
+./collect | mysync push incident-logs --stdin run.log
+
+# With a folder
+./collect | mysync push incident-logs --stdin run.log logs
+
+# mysync's exit code (the pipeline's last command)
+./collect | mysync push incident-logs --stdin run.log
+"mysync exited $LASTEXITCODE"
+```
+
+`2>&1` in PowerShell turns both streams into lines of text: `./collect 2>&1 | mysync push incident-logs --stdin run.log` works, but empty lines and `\r` can change and the two streams may not keep their order. To keep the bytes, let a shell that doesn't do that merge them:
+
+```powershell
+# Linux, macOS
+sh -c './collect 2>&1' | mysync push incident-logs --stdin run.log
+
+# Windows
+cmd /c "collect 2>&1" | mysync push incident-logs --stdin run.log
+```
+
+`collect`'s own exit code isn't kept by a pipeline in PowerShell; in two steps:
+
+```powershell
+./collect > run.log 2> errors.log
+"collect exited $LASTEXITCODE"
+mysync push incident-logs run.log errors.log
+```
+
+**Windows PowerShell 5.1** (the `powershell.exe` that comes with Windows) re-encodes everything a pipe or `>` carries: it decodes the output as text, writes it back out in its own encoding (`?` for every character outside ASCII by default, UTF-16 for `>`) and ends every line with CRLF. So `./collect | mysync push incident-logs --stdin run.log` pushes text, not the bytes `collect` wrote. These lines are safe there, because the pipe or the redirect happens in `cmd`:
+
+```powershell
+# In two steps
+cmd /c "collect > run.log 2>&1"
+mysync push incident-logs run.log
+
+# Or the whole pipeline in cmd
+cmd /c "collect 2>&1 | mysync push incident-logs --stdin run.log"
+```
+
+**cmd.exe:**
+
+```bat
+rem The output only
+collect | mysync push incident-logs --stdin run.log
+
+rem Output and errors together
+collect 2>&1 | mysync push incident-logs --stdin run.log
+
+rem With a folder
+collect 2>&1 | mysync push incident-logs --stdin run.log logs
+
+rem mysync's exit code (cmd has no way to get collect's from a pipeline)
+collect | mysync push incident-logs --stdin run.log
+echo mysync exited %ERRORLEVEL%
+
+rem collect's exit code, in two steps
+collect > run.log 2> errors.log
+echo collect exited %ERRORLEVEL%
+mysync push incident-logs run.log errors.log
+```
+
+Good to know:
+
+- **The bytes are stored exactly:** no decoding, no line-ending change, nothing trimmed. What changes them is the shell in between (PowerShell's `2>&1`, Windows PowerShell 5.1's pipes), never mysync.
+- **The name** is a path in the push folder: `run.log`, or `out/run.log` with folders. It can't leave the folder (`..`, an absolute path), be `_mysync-push.json` or one of mysync's own names, or collide with a file or folder the same push takes from disk (`--stdin logs/app.log logs` is refused before anything is uploaded). `--stdin` is given once: standard input is one stream.
+- **With `--stdin` and no paths, only that file is pushed**, never the current folder. Add paths to push files and folders with it.
+- **Filters don't apply to it:** `--updated-since`, `--include`, `--exclude` and `--max-size` choose among files on disk; the output you piped in is always pushed.
+- **It's kept in the temp folder until it's uploaded** (`TMPDIR`, `TEMP` on Windows), because a file's name in the share is the hash of its whole content: that much free space is needed there, and there's no size limit beyond it. The temp file is readable by you only and removed afterwards, also after a failure or Ctrl+C. A full temp disk stops the push with a message naming the folder, and nothing is committed.
+- **Empty input** pushes an empty file, with a warning (a command that printed nothing is still a result).
+- **A terminal is not input:** `mysync push incident-logs --stdin run.log` with nothing piped in fails at once (exit 2) and never waits for typing.
+- **The command on the left has no terminal:** many tools then drop colours (good for a log) and buffer their output, so it arrives in chunks rather than line by line; that changes nothing in what's pushed.
+- `-n, --dry-run` reads the input to its end and shows its name and size, uploading nothing. `--json` has `stdin` (`name`, `bytes`), and the push record `_mysync-push.json` lists `standard input` among the sources with its name and size. The file's modified time is when the input ended.
+
+**Two steps are better** when you're in Windows PowerShell 5.1, when the output is very large and the temp disk is small (write it where there's room, then push that file), or when you want output and errors in separate files: redirect to files, then `mysync push incident-logs run.log errors.log`.
 
 ## Getting the data back
 

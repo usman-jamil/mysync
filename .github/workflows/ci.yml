@@ -214,3 +214,47 @@ jobs:
           MYSYNC_TEST_CLI="$PWD/publish/trimmed-linux-x64/mysync" \
             dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release --no-build \
             --filter-namespace MySync.EndToEndTests.Cli
+
+  # The guide's lines for `mysync push --stdin` in the Windows shells (cmd.exe, Windows PowerShell
+  # 5.1, PowerShell 7), run as written on real Azure storage (PushStdinShellTests; sh, bash and pwsh
+  # on Linux run in the job above). Then the same against the trimmed win-x64 binary.
+  windows-shells:
+    name: push --stdin in the Windows shells (real Azure)
+    needs: site
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 45
+    concurrency:
+      group: real-storage
+      cancel-in-progress: false
+    env:
+      MYSYNC_TEST_REQUIRE_STORAGE: '1'
+      MYSYNC_TEST_AZURE_CONNECTION_STRING: ${{ secrets.MYSYNC_REAL_AZURE_CONNECTION_STRING }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download the site build
+        uses: actions/download-artifact@v4
+        with:
+          name: site-build
+          path: dist/apps
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Build
+        run: dotnet build tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release
+
+      - name: The guide's lines in cmd, PowerShell 5.1 and PowerShell 7
+        run: dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release --no-build --filter-class MySync.EndToEndTests.Cli.PushStdinShellTests
+
+      - name: The same against the trimmed binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools/release/publish.sh win-x64 publish/trimmed-win-x64 --nologo --verbosity quiet
+          MYSYNC_TEST_CLI="$(pwd -W)/publish/trimmed-win-x64/mysync.exe" \
+            dotnet test --project tests/mysync/end-to-end-tests/MySync.EndToEndTests.csproj --configuration Release --no-build \
+            --filter-class MySync.EndToEndTests.Cli.PushStdinShellTests

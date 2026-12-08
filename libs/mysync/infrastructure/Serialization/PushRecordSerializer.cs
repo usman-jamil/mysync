@@ -33,7 +33,8 @@ internal sealed class PushRecordSerializer : IPushRecordSerializer
                 : null,
             record.Filters is not null && record.FilteredOut is { } counts
                 ? new PushFilteredOutJson(counts.Total, counts.NotChanged, counts.NotIncluded, counts.Excluded, counts.TooLarge)
-                : null);
+                : null,
+            record.Stdin is { } stdin ? new PushRecordStdinJson(stdin.Name, stdin.Bytes) : null);
 
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(json, PushRecordJsonContext.Default.PushRecordJson);
         return [.. bytes, (byte)'\n'];
@@ -62,7 +63,8 @@ internal sealed record PushRecordJson(
     long Bytes,
     IReadOnlyList<PushRecordSkipJson> Skipped,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PushFiltersJson? Filters,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PushFilteredOutJson? FilteredOut);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PushFilteredOutJson? FilteredOut,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PushRecordStdinJson? Stdin);
 
 internal sealed record PushRecordSkipJson(string Path, string Cause, string Detail);
 
@@ -70,6 +72,9 @@ internal sealed record PushRecordSkipJson(string Path, string Cause, string Deta
 internal sealed record PushFiltersJson(DateTimeOffset? UpdatedSince, string? UpdatedSinceSpec, IReadOnlyList<string> Include, IReadOnlyList<string> Exclude, long? MaxSizeBytes);
 
 internal sealed record PushFilteredOutJson(int Total, int NotChanged, int NotIncluded, int Excluded, int TooLarge);
+
+/// <summary>Only with <c>--stdin</c> (left out otherwise): the file that came from standard input, listed among the sources as "standard input".</summary>
+internal sealed record PushRecordStdinJson(string Name, long Bytes);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
