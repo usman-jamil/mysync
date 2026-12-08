@@ -21,6 +21,8 @@
     <Project Path="libs/mysync/updates-github/MySync.Updates.GitHub.csproj" />
     <Project Path="libs/mysync/tui/MySync.Tui.csproj" />
     <Project Path="libs/mysync/local-site-host/MySync.LocalSiteHost.csproj" />
+    <Project Path="libs/mysync/json-contract/MySync.JsonContract.csproj" />
+    <Project Path="libs/mysync/mcp/MySync.Mcp.csproj" />
   </Folder>
   <Folder Name="/libs/mysync/application/" />
   <Folder Name="/libs/mysync/local-site-assets/">
@@ -45,6 +47,7 @@
     <Project Path="tests/mysync/architecture-tests/MySync.ArchitectureTests.csproj" />
     <Project Path="tests/mysync/tui-unit-tests/MySync.Tui.UnitTests.csproj" />
     <Project Path="tests/mysync/local-site-host-unit-tests/MySync.LocalSiteHost.UnitTests.csproj" />
+    <Project Path="tests/mysync/mcp-unit-tests/MySync.Mcp.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tests/mysync/local-site-assets-unit-tests/">
     <Project Path="tests/mysync/local-site-assets-unit-tests/MySync.LocalSiteAssets.UnitTests.csproj" />

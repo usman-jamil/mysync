@@ -23,12 +23,24 @@ namespace MySync.Cli.Hosting;
 /// dispose them when the folder's provider is disposed. Instance registrations (options, clocks,
 /// stores a test registered) are shared as they are; factory singletons are built again.
 /// </remarks>
-internal sealed class FolderCloneRunner(IServiceCollection services, IServiceProvider parent) : ICloneRunner
+/// <para>Also <see cref="IFolderScopes"/>: the same composition for any folder-bound handler
+/// (<c>mysync mcp</c> runs <c>status</c> and <c>sync</c> in the folders it is given).</para>
+internal sealed class FolderCloneRunner(IServiceCollection services, IServiceProvider parent) : ICloneRunner, IFolderScopes
 {
     public async Task<Result<SyncReport>> CloneAsync(string root, CloneShareCommand command, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(root);
         ArgumentNullException.ThrowIfNull(command);
+
+        await using FolderScope folder = Open(root);
+        return await folder.Services
+            .GetRequiredService<ICommandHandler<CloneShareCommand, SyncReport>>()
+            .Handle(command, cancellationToken);
+    }
+
+    public FolderScope Open(string root)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(root);
 
         IServiceCollection folderServices = new ServiceCollection();
         folderServices.AddSingleton(new ShareRoot(root));
@@ -45,10 +57,12 @@ internal sealed class FolderCloneRunner(IServiceCollection services, IServicePro
             folderServices.AddSingleton(loggers);
         }
 
-        await using ServiceProvider provider = folderServices.BuildServiceProvider();
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        return await scope.ServiceProvider
-            .GetRequiredService<ICommandHandler<CloneShareCommand, SyncReport>>()
-            .Handle(command, cancellationToken);
+        ServiceProvider provider = folderServices.BuildServiceProvider();
+        AsyncServiceScope scope = provider.CreateAsyncScope();
+        return new FolderScope(scope.ServiceProvider, async () =>
+        {
+            await scope.DisposeAsync();
+            await provider.DisposeAsync();
+        });
     }
 }

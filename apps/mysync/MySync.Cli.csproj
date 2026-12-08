@@ -70,6 +70,8 @@
     <ProjectReference Include="..\..\libs\mysync\site-assets\MySync.SiteAssets.csproj" />
     <ProjectReference Include="..\..\libs\mysync\local-site-assets\MySync.LocalSiteAssets.csproj" />
     <ProjectReference Include="..\..\libs\mysync\tui\MySync.Tui.csproj" />
+    <ProjectReference Include="..\..\libs\mysync\mcp\MySync.Mcp.csproj" />
+    <ProjectReference Include="..\..\libs\mysync\json-contract\MySync.JsonContract.csproj" />
   </ItemGroup>
 
 </Project>

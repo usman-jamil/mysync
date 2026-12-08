@@ -463,8 +463,24 @@ jobs:
           `mysync kv set|get|export` keeps settings and secrets beside the share for scripts (plain text in your storage: see the README),
           `mysync tui` opens a full-screen terminal interface for the folder (status, sync with progress, conflicts, push, publishing, notes),
           `mysync web` opens the same in your browser, served from this machine only (127.0.0.1),
+          `mysync mcp` lets Claude Code or Claude Desktop use mysync when you ask in a chat (local, no port),
           `mysync gc` removes stored files no recent revision uses, and `mysync delete --yes` removes a share
           for every machine (local files stay). Every command takes `--json`.
+
+          ### `mysync mcp`: mysync from Claude Code and Claude Desktop
+
+          - Ask in a chat ("upload ./scripts as a new share called sql-scripts", "pull the newest logs from web01 and find
+            the disk errors") and Claude uses mysync on your machine: list shares, upload a folder as a share, clone, sync,
+            pull, push, read what was pulled, notes and keys, delete a share. Commands for other machines come back as text to run there.
+          - A local connector: the app starts `mysync mcp` and talks to it over standard input and output. No port, no listener.
+            `mysync mcp --print-config claude-code|claude-desktop` prints the setup, with placeholders and never a secret.
+          - Local files only inside the folders you allow (`--allow`; by default the folder it starts in, never your home folder or a root).
+            `--read-only` and `--no-delete` remove tools altogether. Key values are never shown unless you start it with `--allow-secret-values`.
+          - Long transfers run as jobs Claude follows. The large first upload, the mass-delete check, a pull overwriting files
+            and deleting a share all wait for your go-ahead. Conflicts are reported, never resolved.
+          - Storage settings come from the environment as always; no tool takes or returns a credential. In Claude Desktop they go
+            in its configuration file: use a scoped credential there (the guide says how).
+          - The binary is about 1 MB larger. Guide: `docs/claude-connector.md`.
 
           ### `push --stdin`: a command's output, without a temporary file
 

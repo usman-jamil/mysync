@@ -22,7 +22,7 @@ public class LayerTests
 
     [Fact]
     public void Application_Should_NotDependOnOuterLayersOrPresentationPackages() =>
-        ShouldNotDependOn(ApplicationAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "System.Console");
+        ShouldNotDependOn(ApplicationAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, JsonContractNamespace, McpNamespace, McpPackage, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "System.Console");
 
     [Fact]
     public void TheTerminalInterface_Should_DependOnlyOnTheApplicationAndInward() =>
@@ -31,7 +31,7 @@ public class LayerTests
     [Fact]
     public void NoLibrary_Should_ReferenceTheTerminalInterface()
     {
-        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, LocalSiteHostAssembly];
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, LocalSiteHostAssembly, JsonContractAssembly, McpAssembly];
 
         foreach (Assembly library in libraries)
         {
@@ -65,7 +65,7 @@ public class LayerTests
     [Fact]
     public void OnlyTheWebHost_Should_ReferenceAspNetCore()
     {
-        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly];
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, JsonContractAssembly, McpAssembly];
 
         foreach (Assembly library in libraries)
         {
@@ -76,6 +76,33 @@ public class LayerTests
 
         ShouldNotDependOn(ApplicationAssembly, AspNetCorePackages, LocalSiteHostNamespace);
         ShouldNotDependOn(TuiAssembly, AspNetCorePackages, LocalSiteHostNamespace);
+    }
+
+    /// <summary>The --json documents (CLAUDE.md §10 "Output"), shared by the CLI and the connector: building only, Application and inward.</summary>
+    [Fact]
+    public void TheJsonContract_Should_DependOnlyOnTheApplicationAndInward() =>
+        ShouldNotDependOn(JsonContractAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, LocalSiteHostNamespace, McpNamespace, McpPackage, AspNetCorePackages, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "System.Console");
+
+    /// <summary>The connector (CLAUDE.md §10h): the Application, the JSON contract and the MCP SDK; no provider, no other interface, never the console.</summary>
+    [Fact]
+    public void TheConnector_Should_DependOnlyOnTheApplicationAndTheJsonContract() =>
+        ShouldNotDependOn(McpAssembly, InfrastructureNamespace, StorageNamespace, UpdatesNamespace, SiteAssetsNamespace, CliNamespace, TuiNamespace, LocalSiteHostNamespace, LocalSiteAssetsNamespace, AspNetCorePackages, AzurePackages, AwsPackages, SpectreConsolePackage, ConsoleAppFrameworkPackage, "System.Console");
+
+    /// <summary>Only the connector references the MCP SDK, and no library references the connector (the CLI does, as composition root).</summary>
+    [Fact]
+    public void OnlyTheConnector_Should_ReferenceTheMcpSdk()
+    {
+        Assembly[] others = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, LocalSiteHostAssembly, LocalSiteAssetsAssembly, JsonContractAssembly, CliAssembly];
+
+        foreach (Assembly library in others)
+        {
+            string[] references = [.. library.GetReferencedAssemblies().Select(reference => reference.Name ?? string.Empty)];
+            references.ShouldNotContain(name => name.StartsWith(McpPackage, StringComparison.Ordinal), library.GetName().Name);
+            if (library != CliAssembly)
+            {
+                references.ShouldNotContain(McpAssembly.GetName().Name, library.GetName().Name);
+            }
+        }
     }
 
     [Fact]
@@ -115,7 +142,7 @@ public class LayerTests
     [Fact]
     public void EachCloudSdk_Should_BeReferencedByItsStorageProjectOnly()
     {
-        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, LocalSiteHostAssembly, LocalSiteAssetsAssembly, CliAssembly];
+        Assembly[] libraries = [SharedKernelAssembly, DomainAssembly, ApplicationAssembly, InfrastructureAssembly, StorageAzureAssembly, StorageS3Assembly, UpdatesGitHubAssembly, SiteAssetsAssembly, TuiAssembly, LocalSiteHostAssembly, LocalSiteAssetsAssembly, JsonContractAssembly, McpAssembly, CliAssembly];
 
         foreach (Assembly library in libraries)
         {

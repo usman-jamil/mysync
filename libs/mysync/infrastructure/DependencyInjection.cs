@@ -30,6 +30,16 @@ public static class DependencyInjection
     /// manifest JSON, clock. The share root is the current directory unless a
     /// <see cref="ShareRoot"/> is registered first (tests use a temp folder).
     /// </summary>
+    /// <summary>
+    /// <see cref="ILocalBrowser"/> on the real disk (<c>mysync mcp</c>'s local tools), on its own for tests
+    /// that run the connector over in-memory storage and real folders.
+    /// </summary>
+    public static IServiceCollection AddLocalBrowser(this IServiceCollection services)
+    {
+        services.TryAddSingleton<ILocalBrowser, LocalBrowser>();
+        return services;
+    }
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
@@ -41,6 +51,7 @@ public static class DependencyInjection
         services.TryAddSingleton<ILocalSources, LocalSources>();
         services.TryAddSingleton<IInputSpool, TempFileInputSpool>();
         services.TryAddSingleton<ICloneFolders, CloneFolders>();
+        services.AddLocalBrowser();
         services.TryAddSingleton<IContentHasher, Sha256ContentHasher>();
         services.TryAddSingleton<IShareStateStore, JsonShareStateStore>();
         services.TryAddSingleton<IFolderLock, FolderLock>();

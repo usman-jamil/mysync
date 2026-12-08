@@ -68,6 +68,17 @@ public sealed record PushCommand(
     /// <summary>What <see cref="StdinName"/> reads: the process's standard input, or a stream in tests. Required with it.</summary>
     public Stream? StandardInput { get; init; }
 
+    /// <summary>
+    /// Create the share by its name and fail if it exists: <see cref="ShareErrors.NameTaken"/> when the name
+    /// already points at a share (finished or not) or another machine claims it first, before anything is
+    /// uploaded. Implies <see cref="Create"/>, but never joins someone else's share. Used by <c>mysync mcp</c>'s
+    /// <c>push</c> with <c>new_share</c> (CLAUDE.md §10h); the CLI never sets it.
+    /// </summary>
+    public bool MustCreate { get; init; }
+
+    /// <summary><see cref="Create"/> or <see cref="MustCreate"/>.</summary>
+    internal bool CreatesShare => Create || MustCreate;
+
     /// <summary>Any filter option was given.</summary>
     public bool HasFilters => UpdatedSince is not null || Include is { Count: > 0 } || Exclude is { Count: > 0 } || MaxSize is not null;
 }
@@ -226,7 +237,7 @@ internal sealed class PushCommandHandler(
         DateTimeOffset started = Now();
         int parallelism = command.Parallelism ?? options.MaxParallelism;
 
-        if (command.Create && command.Share.Name is null)
+        if (command.CreatesShare && command.Share.Name is null)
         {
             return Result.Failure<PushReport>(PushErrors.CreateNeedsName());
         }
@@ -258,7 +269,9 @@ internal sealed class PushCommandHandler(
             cutoff = resolved.Value;
         }
 
-        Result<PushShare?> found = await FindShareAsync(command.Share, allowMissing: command.Create, waitForCreator: command.Create, cancellationToken);
+        Result<PushShare?> found = command.MustCreate
+            ? await CheckNameFreeAsync(command.Share.Name!, cancellationToken)
+            : await FindShareAsync(command.Share, allowMissing: command.Create, waitForCreator: command.Create, cancellationToken);
         if (found.IsFailure)
         {
             return Result.Failure<PushReport>(found.Error);
@@ -331,7 +344,7 @@ internal sealed class PushCommandHandler(
         if (share is null && !command.DryRun)
         {
             CompressionSetting setting = command.Compression ?? CompressionSettings.DefaultForNewShares;
-            Result<PushShare> made = await CreateOrJoinAsync(command.Share.Name!, setting, picked.Value, cancellationToken);
+            Result<PushShare> made = await CreateOrJoinAsync(command.Share.Name!, setting, picked.Value, command.MustCreate, cancellationToken);
             if (made.IsFailure)
             {
                 return Result.Failure<PushReport>(made.Error);
@@ -467,6 +480,21 @@ internal sealed class PushCommandHandler(
         return new PickedSources(chosen, toList, skipped, named);
     }
 
+    /// <summary>
+    /// <see cref="PushCommand.MustCreate"/>: the name must point at nothing, not even an unfinished share.
+    /// Succeeds with <c>null</c> (no share yet); a taken name is <see cref="ShareErrors.NameTaken"/>.
+    /// </summary>
+    private async Task<Result<PushShare?>> CheckNameFreeAsync(ShareName name, CancellationToken cancellationToken)
+    {
+        Result<ResolvedShare> resolved = await resolver.ResolveAsync(ShareReference.For(name), cancellationToken);
+        if (resolved.IsSuccess)
+        {
+            return Result.Failure<PushShare?>(ShareErrors.NameTaken(name, resolved.Value.ShareId));
+        }
+
+        return resolved.Error.Code == "Shares.NameNotFound" ? Result.Success<PushShare?>(null) : Result.Failure<PushShare?>(resolved.Error);
+    }
+
     /// <returns>The share and its HEAD, or <c>null</c> when it doesn't exist and <paramref name="allowMissing"/>.</returns>
     private async Task<Result<PushShare?>> FindShareAsync(ShareReference reference, bool allowMissing, bool waitForCreator, CancellationToken cancellationToken)
     {
@@ -517,7 +545,7 @@ internal sealed class PushCommandHandler(
     /// rather than an unfinished one. The files then go in as an ordinary push (revision 2). If
     /// another machine claimed the name first, this push joins that share.
     /// </summary>
-    private async Task<Result<PushShare>> CreateOrJoinAsync(ShareName name, CompressionSetting compression, PickedSources picked, CancellationToken cancellationToken)
+    private async Task<Result<PushShare>> CreateOrJoinAsync(ShareName name, CompressionSetting compression, PickedSources picked, bool mustCreate, CancellationToken cancellationToken)
     {
         Result ready = await store.EnsureReadyForNewShareAsync(cancellationToken);
         if (ready.IsFailure)
@@ -533,6 +561,12 @@ internal sealed class PushCommandHandler(
             if (claimed.Error.Code != "Storage.AlreadyExists")
             {
                 return Result.Failure<PushShare>(claimed.Error);
+            }
+
+            if (mustCreate)
+            {
+                Result<PushShare?> taken = await CheckNameFreeAsync(name, cancellationToken);
+                return Result.Failure<PushShare>(taken.IsFailure ? taken.Error : ShareErrors.NameTaken(name, shareId));
             }
 
             logger.LogInformation("Share {Name} was created by another machine meanwhile; pushing into it", name);

@@ -71,7 +71,9 @@ builder.Services.AddTransient<CommandRunner>();
 
 // mysync clone runs the clone in the folder it picked: this same composition, built again with the
 // share root set there (FolderCloneRunner). The current directory never changes.
-builder.Services.AddSingleton<MySync.Application.Abstractions.Composition.ICloneRunner>(provider => new FolderCloneRunner(builder.Services, provider));
+builder.Services.AddSingleton(provider => new FolderCloneRunner(builder.Services, provider));
+builder.Services.AddSingleton<MySync.Application.Abstractions.Composition.ICloneRunner>(provider => provider.GetRequiredService<FolderCloneRunner>());
+builder.Services.AddSingleton<MySync.Application.Abstractions.Composition.IFolderScopes>(provider => provider.GetRequiredService<FolderCloneRunner>());
 
 builder.Services
     .AddApplication()
@@ -129,7 +131,8 @@ ConsoleApp.JsonSerializerOptions = new System.Text.Json.JsonSerializerOptions { 
 // After the first Ctrl+C ConsoleAppFramework gives a command 5 s, then exits 130. mysync web waits
 // for a cancelled job to stop safely instead, however long that takes; its second Ctrl+C ends it
 // at once (WebCommands).
-if (KnownCommands.FindCommand(args) == "web")
+// mysync mcp likewise: its jobs are cancelled and waited for when the client goes or sends SIGTERM.
+if (KnownCommands.FindCommand(args) is "web" or "mcp")
 {
     ConsoleApp.Timeout = Timeout.InfiniteTimeSpan;
 }
@@ -171,6 +174,7 @@ app.Add<WebCommands>();
 app.Add<CloneCommands>();
 app.Add<NotesCommands>();
 app.Add<KvCommands>();
+app.Add<McpCommands>();
 
 await app.RunAsync(KnownCommands.ArrangeForParsing(args));
 

@@ -51,7 +51,8 @@ internal static class ExitCodes
             "Kv.NotFound" or "Kv.Malformed" or "Kv.UnsupportedFormat" => NotFoundOrUnauthorized,
             "Kv.CaseCollision" => FolderPrecondition, // like a taken name: the share already holds the other spelling
             "Sync.CommitRetriesExhausted" or "Sync.ShareChangedDuringGc" => CommitRetriesExhausted,
-            "State.FolderLocked" or "Tui.AlreadyRunning" => FolderLocked,
+            "State.FolderLocked" or "Tui.AlreadyRunning" or "Mcp.FolderBusy" or "Mcp.TooManyJobs" => FolderLocked,
+            "Mcp.JobCancelled" => Cancelled,
             "Sync.MassDeleteBlocked" => MassDeleteBlocked,
             "Shares.NotFound" or "Shares.Deleted" or "Diff.VersionNotStored" or "Storage.UnsupportedEncoding" or "Shares.NameNotFound" or "Shares.Incomplete" or "Storage.Unauthorized" => NotFoundOrUnauthorized,
             "Update.ReleaseNotFound" or "Update.NoBuildForPlatform" => NotFoundOrUnauthorized,

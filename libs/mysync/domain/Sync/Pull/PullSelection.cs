@@ -88,22 +88,11 @@ public sealed class PullSelection
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(share);
 
-        Dictionary<string, (string Folder, DateTimeOffset Started, int Number)> newest = new(StringComparer.Ordinal);
-        foreach ((SharePath path, ManifestEntry entry) in entries)
+        // Newest first, so the first one seen of each host is its newest.
+        Dictionary<string, string> newest = new(StringComparer.Ordinal);
+        foreach (PushFolder push in PushFolders.Find(entries))
         {
-            IReadOnlyList<string> segments = path.Segments;
-
-            // A push folder is a folder: something below it, or an empty-folder entry.
-            bool isFolder = segments.Count > 2 || segments.Count == 2 && entry is DirectoryEntry;
-            if (!isFolder || !PushTarget.TryParseFolderName(segments[1], out DateTimeOffset started, out int number))
-            {
-                continue;
-            }
-
-            if (!newest.TryGetValue(segments[0], out (string Folder, DateTimeOffset Started, int Number) best) || (started, number).CompareTo((best.Started, best.Number)) > 0)
-            {
-                newest[segments[0]] = (segments[1], started, number);
-            }
+            newest.TryAdd(push.Host, push.Folder);
         }
 
         if (newest.Count == 0)
@@ -124,7 +113,7 @@ public sealed class PullSelection
 
         List<(SharePath?, SharePath?)> roots = [.. chosen
             .Order(StringComparer.Ordinal)
-            .Select(host => SharePath.Create($"{host}{SharePath.Separator}{newest[host].Folder}").Value)
+            .Select(host => SharePath.Create($"{host}{SharePath.Separator}{newest[host]}").Value)
             .Select(folder => ((SharePath?)folder, (SharePath?)folder))];
         return Build(entries, roots);
     }

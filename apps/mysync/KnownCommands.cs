@@ -3,7 +3,7 @@ namespace MySync.Cli;
 /// <summary>The command names <c>Program</c> registers, to reject a typo before ConsoleAppFramework turns it into "show help, exit 0".</summary>
 internal static class KnownCommands
 {
-    public static IReadOnlyList<string> Names { get; } = ["init", "sync", "status", "info", "conflicts", "resolve", "gc", "delete", "update", "self-check", "debug", "publish", "publications", "unpublish", "shares", "rename", "diff", "compression", "push", "pull", "tui", "clone", "notes", "kv", "web"];
+    public static IReadOnlyList<string> Names { get; } = ["init", "sync", "status", "info", "conflicts", "resolve", "gc", "delete", "update", "self-check", "debug", "publish", "publications", "unpublish", "shares", "rename", "diff", "compression", "push", "pull", "tui", "clone", "notes", "kv", "web", "mcp"];
 
     // Options that take a value, so their value isn't mistaken for a command or a path.
     private static readonly string[] OptionsWithValues = ["--parallel", "--keep", "--keep-revisions", "--grace-hours", "--share", "--revision", "--title", "--name", "--context", "-U", "--print", "--host", "--updated-since", "--include", "--exclude", "--max-size", "--to", "--file", "--limit", "--format", "--port", "--stdin"];
@@ -13,6 +13,7 @@ internal static class KnownCommands
     {
         ["push"] = ["--include", "--exclude", "--stdin"],
         ["pull"] = ["--host"],
+        ["mcp"] = ["--allow"],
     };
 
     /// <summary>
@@ -22,7 +23,7 @@ internal static class KnownCommands
     /// <c>mysync resolve a.txt b.txt --keep local</c>, <c>mysync diff a.txt --stat</c> or
     /// <c>mysync push logs a.txt b/ --host web01</c>. Other commands are untouched.
     /// <para>
-    /// <c>push</c>'s <c>--include</c> and <c>--exclude</c>, and <c>pull</c>'s <c>--host</c>, may be repeated, which ConsoleAppFramework
+    /// <c>push</c>'s <c>--include</c> and <c>--exclude</c>, <c>pull</c>'s <c>--host</c> and <c>mcp</c>'s <c>--allow</c> may be repeated, which ConsoleAppFramework
     /// doesn't collect, and it reads an array option's value as JSON when it starts with <c>[</c> and
     /// as comma-separated otherwise: either would break a pattern (<c>[ab]*.log</c>, <c>a,b.txt</c>).
     /// So each one's values are gathered, in order, into a single JSON array.
@@ -32,7 +33,7 @@ internal static class KnownCommands
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        int command = Array.FindIndex(args, arg => arg is "resolve" or "diff" or "push" or "pull");
+        int command = Array.FindIndex(args, arg => arg is "resolve" or "diff" or "push" or "pull" or "mcp");
         if (command < 0)
         {
             return args;

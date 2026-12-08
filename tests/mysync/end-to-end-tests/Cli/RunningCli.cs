@@ -8,9 +8,9 @@ using Xunit;
 namespace MySync.EndToEndTests.Cli;
 
 /// <summary>
-/// A <c>mysync</c> that keeps running (<c>mysync web</c>): started as a process like every CLI test's,
-/// its stdout read line by line as it comes, stderr kept, signals sent with <c>kill</c>. Killed on dispose
-/// if it is still running.
+/// A <c>mysync</c> that keeps running (<c>mysync web</c>, <c>mysync mcp</c>): started as a process like every
+/// CLI test's, its stdout read line by line as it comes, stderr kept, signals sent with <c>kill</c>; its stdin
+/// closed at once, or kept open to write to (<see cref="StartWithInput"/>). Killed on dispose if it is still running.
 /// </summary>
 internal sealed class RunningCli : IAsyncDisposable
 {
@@ -57,6 +57,25 @@ internal sealed class RunningCli : IAsyncDisposable
         process.StandardInput.Close(); // no keyboard: web never needs one
         return new RunningCli(process);
     }
+
+    /// <summary>Started with stdin open, for <see cref="WriteLineAsync"/> (a client of <c>mysync mcp</c>).</summary>
+    public static RunningCli StartWithInput(string workingDirectory, IReadOnlyDictionary<string, string?> environment, params string[] arguments)
+    {
+        ProcessStartInfo start = CliProcess.StartInfo(workingDirectory, environment, arguments);
+        start.StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        Process process = Process.Start(start)!;
+        return new RunningCli(process);
+    }
+
+    /// <summary>One line to stdin, LF-terminated, flushed.</summary>
+    public async Task WriteLineAsync(string line)
+    {
+        await _process.StandardInput.WriteAsync(line + "\n");
+        await _process.StandardInput.FlushAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Ends stdin, as a client that has gone.</summary>
+    public void CloseInput() => _process.StandardInput.Close();
 
     /// <summary>The next stdout line; fails the test if none comes in time (or the process ended).</summary>
     public async Task<string> NextLineAsync(TimeSpan? timeout = null)

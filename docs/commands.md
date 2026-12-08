@@ -23,6 +23,7 @@
 | `mysync pull <name> [<share-path>...]` | Download the share, or folders and files of it, into an ordinary folder: read-only, no sync state. `--latest` takes the newest push of each host.
 | `mysync tui` | A full-screen terminal interface for this folder: every file's status, sync with live progress, conflicts, push one item to another share. See [Using the terminal interface](tui.md).
 | `mysync web [--port <n>] [--no-open]` | The same in your browser, served from this machine only (`127.0.0.1`): every file's status, sync, conflicts, the share's version of a file, push, publications and notes. Runs until Ctrl+C or Quit. See [Using the browser interface](web.md).
+| `mysync mcp [--allow <folder>]...` | A local connector for Claude Code and Claude Desktop: Claude lists shares, uploads, clones, syncs, pulls, pushes, and reads notes and keys when you ask in a chat. Started by the app over standard input and output, no port. `--print-config claude-code\|claude-desktop` prints the setup. See [Using mysync from Claude](claude-connector.md). |
 | `mysync publish` | Publish a snapshot of the share as a read-only website anyone with the link can browse and download from. |
 | `mysync publications` | List the share's publications and their links. |
 | `mysync unpublish <id>` | Take a publication down; its link stops working at once. |
