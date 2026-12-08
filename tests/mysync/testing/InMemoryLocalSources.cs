@@ -50,6 +50,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public int Opens(string fullPath)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             return _opens.GetValueOrDefault(fullPath);
@@ -61,6 +62,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public InMemoryLocalSources WriteFile(string fullPath, byte[] content, bool executable = false, DateTimeOffset? mtimeUtc = null)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             AddParents(fullPath);
@@ -72,6 +74,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public InMemoryLocalSources AppendToFile(string fullPath, string more)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             Node node = _nodes[fullPath];
@@ -83,6 +86,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public InMemoryLocalSources AddFolder(string fullPath)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             AddParents(fullPath);
@@ -94,6 +98,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public InMemoryLocalSources AddSymlink(string fullPath)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             AddParents(fullPath);
@@ -106,6 +111,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
     /// <summary>A <c>.mysynctool</c> in <paramref name="folder"/> that records <paramref name="shareId"/> (or a damaged one, for <c>null</c>).</summary>
     public InMemoryLocalSources SyncedWith(string folder, ShareId? shareId)
     {
+        folder = Key(folder);
         WriteFile($"{folder.TrimEnd('/')}/{StateFileNames.State}", $"{{\"shareId\":\"{shareId?.ToString() ?? "damaged"}\"}}");
         lock (_gate)
         {
@@ -117,6 +123,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public void Remove(string fullPath)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             foreach (string path in _nodes.Keys.Where(path => path == fullPath || path.StartsWith(fullPath + "/", StringComparison.Ordinal)).ToList())
@@ -128,6 +135,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public bool Exists(string fullPath)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             return _nodes.ContainsKey(fullPath);
@@ -136,6 +144,7 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
 
     public byte[] ReadBytes(string fullPath)
     {
+        fullPath = Key(fullPath);
         lock (_gate)
         {
             return [.. _nodes[fullPath].Bytes];
@@ -320,6 +329,12 @@ public sealed class InMemoryLocalSources(IDateTimeProvider? clock = null) : ILoc
             return new LocalSourceInfo(argument, fullPath, kind, PathRules.ToNfc(Name(fullPath)), kind == LocalSourceKind.Folder && UnsafeRoots.Contains(fullPath));
         }
     }
+
+    /// <summary>
+    /// The key a test's full path is kept under: a Windows drive path (a real temp folder on Windows) in the
+    /// form <see cref="FullPath"/> gives it, so <c>C:\x\a.log</c> and <c>C:\x/a.log</c> are one file; others as given.
+    /// </summary>
+    private string Key(string fullPath) => WindowsDrivePath.IsDrivePath(fullPath) ? FullPath(fullPath) : fullPath;
 
     private string FullPath(string path)
     {

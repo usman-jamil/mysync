@@ -141,7 +141,9 @@ public sealed class LocalToolTests
         read.GetProperty("cutLines").EnumerateArray().Select(line => line.GetInt64()).ShouldBe([1L]);
         read.GetProperty("totalLines").GetInt64().ShouldBe(2);
         read.GetProperty("size").GetInt64().ShouldBe(48 * 1024 * 1024 + 13);
-        held.ShouldBeLessThan(16 * 1024 * 1024, "a 48 MB line must never be held whole");
+        // The whole process's heap, so tests running alongside count too (22.8 MB once on Windows): the bound is
+        // only below what holding the line would take, 48 MB of bytes (96 MB as a string).
+        held.ShouldBeLessThan(40 * 1024 * 1024, "a 48 MB line must never be held whole");
     }
 
     [Fact]
