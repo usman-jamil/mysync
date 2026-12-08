@@ -98,6 +98,12 @@ internal sealed class CommandRunner(IServiceProvider services, GlobalOptions opt
         {
             throw;
         }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ctrl+C during a storage SDK's retry surfaces as an AggregateException (the failed try and the
+            // cancellation): still a cancellation (exit 130), never "Unexpected error".
+            throw new OperationCanceledException("Cancelled.", exception, cancellationToken);
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             string detail = Redact(options.Verbose ? exception.ToString() : exception.Message);

@@ -394,8 +394,11 @@ internal sealed class FolderSession(IServiceScopeFactory scopes, TimeProvider ti
             _events.Write(new JobFinished(job, result.Value));
             return true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
+            // Once the job was asked to stop, any failure is that stop: a storage SDK cancelled during
+            // its own retry throws an AggregateException (the failed try and the cancellation), not an
+            // OperationCanceledException. Letting it out would fault WhenIdleAsync, and `web` would crash on Quit.
             _events.Write(new JobCancelled(job));
             return false;
         }

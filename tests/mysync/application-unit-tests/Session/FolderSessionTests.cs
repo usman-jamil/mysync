@@ -302,6 +302,26 @@ public class FolderSessionTests
         Jobs(await RunAsync(b.Session, session => session.Sync())).ShouldContain("finished sync");
     }
 
+    [Fact]
+    public async Task Cancel_Should_StopTheJob_WhenStorageThrowsSomethingElseOnCancellation()
+    {
+        (SyncWorld world, _, Machine b, _) = await Setup();
+
+        // What the Azure SDK throws when it is cancelled during a retry: the failed try and the cancellation
+        // (seen in CI: `mysync web` quitting during its first rescan, storage unreachable, crashed with 134).
+        world.Store.BeforeGetManifest = _ =>
+        {
+            b.Session.Cancel();
+            throw new AggregateException(new HttpRequestException("Connection refused"), new TaskCanceledException());
+        };
+
+        List<SessionEvent> events = await RunAsync(b.Session, session => session.Rescan());
+
+        Jobs(events).ShouldBe(["started rescan", "cancelled rescan"]);
+        b.Session.Running.ShouldBeNull();
+        await Should.NotThrowAsync(async () => await b.Session.DisposeAsync()); // what `web` does on Quit
+    }
+
     /// <summary>B's disk as push sees it, matching its folder: push reads through ILocalSources.</summary>
     private static async Task<ShareId> OtherShareAndSourcesAsync(SyncWorld world, Machine b)
     {

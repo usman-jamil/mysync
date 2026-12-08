@@ -150,8 +150,10 @@ internal sealed class JobManager(Func<Error, int?, JsonElement> failureDocument,
             outcome = await work(job.Progress, cancellationToken);
             state = outcome.IsSuccess ? JobState.Finished : JobState.Failed;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
+            // Any failure after the job was cancelled is the cancellation (a storage SDK cancelled mid-retry
+            // throws an AggregateException, not an OperationCanceledException).
             outcome = Result.Failure<JsonElement>(McpErrors.JobCancelled(job.Id));
             state = JobState.Cancelled;
         }

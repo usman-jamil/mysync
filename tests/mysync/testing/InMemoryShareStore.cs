@@ -36,6 +36,9 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
     /// <summary>Replaces the stream a download gets, e.g. with a <see cref="FailingStream"/> to simulate a network drop.</summary>
     public Func<ContentHash, byte[], Stream>? DownloadStream { get; set; }
 
+    /// <summary>Runs before every HEAD read; what it throws is thrown, as a storage SDK's failure would be.</summary>
+    public Action<ShareId>? BeforeGetManifest { get; set; }
+
     /// <summary>Runs before objects are listed: lets a test commit as "another machine" while gc is planning.</summary>
     public Func<ShareId, Task>? BeforeListObjects { get; set; }
 
@@ -161,6 +164,7 @@ public sealed class InMemoryShareStore(IDateTimeProvider? clock = null, StorageL
     public Task<Result<ManifestSnapshot?>> GetManifestAsync(ShareId shareId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        BeforeGetManifest?.Invoke(shareId);
         Interlocked.Increment(ref _manifestReads);
 
         lock (_gate)
