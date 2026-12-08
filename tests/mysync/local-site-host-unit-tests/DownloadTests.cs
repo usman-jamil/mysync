@@ -144,19 +144,31 @@ public sealed class DownloadTests : IAsyncLifetime
         };
 
         long received = 0;
+        using var stalled = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stalled.CancelAfter(TimeSpan.FromSeconds(15));
         Exception failure = await Should.ThrowAsync<Exception>(async () =>
         {
             using HttpResponseMessage response = await _site.GetStreamingAsync("/api/download?path=big.txt");
-            await using Stream body = await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken);
+            await using Stream body = await response.Content.ReadAsStreamAsync(stalled.Token);
             byte[] buffer = new byte[65536];
             int read;
-            while ((read = await body.ReadAsync(buffer, TestContext.Current.CancellationToken)) > 0)
+            while ((read = await body.ReadAsync(buffer, stalled.Token)) > 0)
             {
                 received += read;
             }
         });
-        failure.ShouldBeAssignableTo<IOException>(); // the connection was reset before the end: the browser reports a failed download
+
+        // The last chunk was held back and the connection aborted: the browser reports a failed download.
         received.ShouldBeLessThan(original.Length);
+        _site.Logs.Lines.ShouldContain(line => line.Contains("the download of big.txt was stopped", StringComparison.Ordinal));
+
+        // Kestrel's abort closes with a reset, and a loaded macOS sometimes drops a reset on loopback (seen
+        // with netstat: the server's side gone, the client's still ESTABLISHED; about 1 run in 50 on a busy
+        // Mac, and it hung CI for hours). The file still never arrives complete; only the end is a stall.
+        if (failure is not OperationCanceledException || !stalled.IsCancellationRequested)
+        {
+            failure.ShouldBeAssignableTo<IOException>();
+        }
     }
 
     [Fact]
