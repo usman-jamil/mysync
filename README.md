@@ -40,6 +40,7 @@ mysync clone next-wave         # on another machine: clone it into a new folder,
 - **Never silently overwrites.** When both machines changed the same file, neither change is applied. mysync reports the conflict and waits for you to decide.
 - **Notes and key/value pairs** on each share, for what the team needs beside the files: "deployed to staging", a database password. See [Notes](docs/notes.md) and [Key/value pairs](docs/key-value-pairs.md).
 - **Use it from Claude.** `mysync mcp` lets Claude Code or Claude Desktop list, upload, clone, sync, pull and push shares when you ask in a chat, from your own machine, with no port open. See [Using mysync from Claude](docs/claude-connector.md).
+- **A Claude skill for collecting files and logs from servers.** See [The collecting skill](docs/claude-connector.md#the-collecting-skill-mysync-collect).
 - **One self-contained binary** for Windows, macOS and Linux (x64 and arm64). Credentials come from environment variables only, and mysync never prompts for them.
 
 > [!IMPORTANT]
@@ -78,6 +79,7 @@ mysync clone next-wave         # on another machine: clone it into a new folder,
 - [The browser interface (`mysync web`)](docs/web.md)
 - [Using mysync from Claude (`mysync mcp`)](docs/claude-connector.md)
   - [Setting it up in Claude Code](docs/claude-connector.md#setting-it-up-in-claude-code)
+  - [The collecting skill (`mysync-collect`)](docs/claude-connector.md#the-collecting-skill-mysync-collect)
   - [Setting it up in Claude Desktop](docs/claude-connector.md#setting-it-up-in-claude-desktop)
   - [Safety](docs/claude-connector.md#safety)
 

@@ -81,6 +81,15 @@ build if one points the wrong way. In short:
 
 `CLAUDE.md` §2 and §3 have the full version, and §17 is a checklist for adding a feature.
 
+## The Claude skill
+
+`skills/mysync-collect/SKILL.md` is the `mysync-collect` skill: instructions that teach Claude to
+collect files and logs from servers with mysync ([docs/claude-connector.md](docs/claude-connector.md#the-collecting-skill-mysync-collect)).
+It's the only copy. To try a change, copy it into `~/.claude/skills/mysync-collect/SKILL.md`
+(`%USERPROFILE%\.claude\skills\mysync-collect\SKILL.md` on Windows). Claude Code picks it up at
+once (`/reload-skills` if it doesn't), so ask the kind of question it's for and see what it does.
+If you change `push`, `pull`, the connector's tools or the exit codes, update the skill in the same pull request.
+
 ## Code conventions
 
 - **The build has no warnings.** Warnings are errors, with the full analyzer set (including

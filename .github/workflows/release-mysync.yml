@@ -483,6 +483,7 @@ jobs:
           - Storage settings come from the environment as always; no tool takes or returns a credential. In Claude Desktop they go
             in its configuration file: use a scoped credential there (the guide says how).
           - The binary is about 1 MB larger. Guide: `docs/claude-connector.md`.
+          - A Claude skill, `mysync-collect`, teaches Claude to collect files, logs and command output from servers with mysync: `skills/mysync-collect/SKILL.md`, installed as `docs/claude-connector.md` describes.
 
           ### `push --stdin`: a command's output, without a temporary file
 

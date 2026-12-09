@@ -33,6 +33,81 @@ Claude:  Done: 14 files (38 KB) are in sql-scripts, revision 2.
 4. **Folders.** By default the connector may use the folder Claude Code started in (your project). It refuses that folder if it's your home folder or a drive root. To use other folders as well, add them after `mcp`, for example `... -- /path/to/mysync mcp --allow ~/work --allow ~/Downloads/pulled`. See [Allowed folders](#allowed-folders).
 5. **Check it.** Run `claude mcp list`: `mysync` should say `✔ Connected`. Inside Claude Code, `/mcp` shows the same and lists the tools. Then ask "which mysync shares are there?".
 
+## The collecting skill (`mysync-collect`)
+
+A skill is a set of instructions Claude loads when a request matches it. `mysync-collect` teaches Claude how to collect files, logs and command output from remote machines with mysync. It uses the connector's tools when they're there and the `mysync` command otherwise. It gives you the commands to run on the server, then fetches what came back and reads it. The skill is [`skills/mysync-collect/SKILL.md`](../skills/mysync-collect/SKILL.md) in this repository.
+
+### Install it for Claude Code
+
+You do this once per machine, and it then works in every project. The skill goes in Claude Code's folder for personal skills, `~/.claude/skills/<name>/SKILL.md`:
+
+```bash
+# macOS, Linux
+mkdir -p ~/.claude/skills/mysync-collect
+curl -fsSL https://raw.githubusercontent.com/usman-jamil/mysync/main/skills/mysync-collect/SKILL.md \
+  -o ~/.claude/skills/mysync-collect/SKILL.md
+```
+
+```powershell
+# Windows
+$d = "$env:USERPROFILE\.claude\skills\mysync-collect"
+New-Item -ItemType Directory -Force $d | Out-Null
+irm https://raw.githubusercontent.com/usman-jamil/mysync/main/skills/mysync-collect/SKILL.md -OutFile "$d\SKILL.md"
+```
+
+Claude Code picks the skill up straight away, even in a session that is already running. To check it's there, type `/` and look for `mysync-collect` in the list. If it isn't listed, run `/reload-skills`. Running the same lines again updates the skill to the newest version.
+
+**Add the connector for every project too**, so the skill and the connector are both available everywhere. Use the line from [step 2 above](#setting-it-up-in-claude-code) with `--scope user`:
+
+```bash
+claude mcp add --scope user --transport stdio mysync -- /path/to/mysync mcp
+```
+
+Without `--scope user`, the skill is available in every project but the connector only in the project where you added it. Everywhere else, Claude falls back to running `mysync` in the shell. That still works, but you'll be asked to approve each command, and the connector's folder limits don't apply.
+
+### Using it
+
+You don't have to call the skill: Claude loads it when a request matches. For example:
+
+- "Get me today's application logs from web01. It's Ubuntu."
+- "The IIS site on the Windows box keeps returning 500s. Collect what you need to find out why."
+- "Write a script that gathers disk usage on db02, and get its output back here."
+- "Which servers have pushed to incident-logs this week? Pull the newest from each and look for 'connection reset'."
+
+To call it explicitly, type `/mysync-collect` and then your request, for example `/mysync-collect get the nginx error log from web02 for the last 2 hours`.
+
+### What a session looks like
+
+1. **You ask**, for example "get me today's application logs from web01".
+2. **Claude gives you a block to run on the server**, such as `mysync push incident-logs /var/log/app --updated-since 1d`, and explains what each line does.
+3. **You run it there and paste back the `Get them with:` line** that the push prints.
+4. **Claude pulls the files to this machine**, searches them and reports what it found, citing the file and line behind each point.
+
+### Claude Desktop and claude.ai
+
+The skill can be added to your Claude account from the same file. Upload it as a ZIP file whose root is the `mysync-collect` folder:
+
+```bash
+# macOS, Linux
+mkdir -p mysync-collect
+curl -fsSL https://raw.githubusercontent.com/usman-jamil/mysync/main/skills/mysync-collect/SKILL.md -o mysync-collect/SKILL.md
+zip -r mysync-collect.zip mysync-collect
+```
+
+```powershell
+# Windows
+New-Item -ItemType Directory -Force mysync-collect | Out-Null
+irm https://raw.githubusercontent.com/usman-jamil/mysync/main/skills/mysync-collect/SKILL.md -OutFile mysync-collect\SKILL.md
+Compress-Archive -Path mysync-collect -DestinationPath mysync-collect.zip
+```
+
+Then in claude.ai, go to **Customize › Skills** ([claude.ai/customize/skills](https://claude.ai/customize/skills)), click **+**, then **Create skill**, then **Upload a skill**, and choose the ZIP file. In the newer settings layout, go to **Plugins**, click **Add**, then **Upload plugin**. Skills need code execution, which you turn on under **Settings › Capabilities**. On Team and Enterprise plans you can share the skill with colleagues from its **…** menu. Anthropic's article [Using Skills in Claude](https://support.claude.com/en/articles/12512180-using-skills-in-claude) has the current steps. In Claude Desktop, the connector is set up as [described below](#setting-it-up-in-claude-desktop); the skill doesn't include it.
+
+### If it doesn't work
+
+- **`mysync-collect` isn't in the `/` list.** Check that the folder is named exactly `mysync-collect` and holds `SKILL.md`, in `~/.claude/skills/` (or `%USERPROFILE%\.claude\skills\` on Windows). Then run `/reload-skills`.
+- **Claude runs `mysync` in the shell when you expected the connector.** The connector isn't connected in this project. `claude mcp list` shows whether it is; add it with `--scope user` ([above](#install-it-for-claude-code)).
+
 ## Setting it up in Claude Desktop
 
 1. **Print the configuration.** In a terminal:

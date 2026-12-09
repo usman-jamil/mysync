@@ -98,6 +98,7 @@ Published Q3 reports: revision 18, 142 files (38.2 MB)
 ├── .gitattributes                # *.cs checked out as CRLF everywhere, so IDE0055 agrees on every CI OS
 │
 ├── install.sh / install.ps1      # first install from GitHub releases, signature-checked (§16)
+├── skills/mysync-collect/SKILL.md  # the Claude skill for collecting from servers: the one copy, shipped with the tool (docs/claude-connector.md)
 ├── docs/                         # the user guide, one page per README section (install.md … develop.md, linked from the README's contents); azure.md, aws.md (storage setup); claude-connector.md (`mysync mcp`); ci-storage.md (the test storage and CI secrets)
 ├── tools/
 │   ├── unicode/GenerateNfcData.cs  # file-based app: UCD → NFC tables + conformance data (§8)
@@ -221,6 +222,7 @@ Each project is an **Nx project** defined by its `project.json` (targets wrap `d
 | What `mysync web` looks like and how its keys work (screens, dialogs, the key table) | `apps/mysync-local-site` | React; talks only to the host's API (`src/api/client.ts`). `lib/keys.ts` is the one key table: the handler, the help list and the parity test (against `TuiParity` and `LocalSiteParity`) read it. |
 | The JSON `mysync web` sends and accepts, its routes, the security checks, events, downloads | `libs/mysync/local-site-host` | `Json/Dtos.cs` (mirrored by the page's `src/api/types.ts`: change both), `LocalSiteRoutes`, `SecurityMiddleware` (the CSP the page's meta must equal). Application only, plus ASP.NET Core. |
 | How the local page's build gets into the binary | `libs/mysync/local-site-assets` | `EmbeddedLocalSiteAssetSource : ILocalSiteAssetSource` (the interface is the host's). `MYSYNC003` / `MYSYNC004` as `MYSYNC001` / `002`; the hidden `mysync debug local-site-assets` checks it in a release. |
+| The `mysync-collect` Claude skill: how Claude collects files, logs and command output from servers with mysync | `skills/mysync-collect/SKILL.md` | The one copy; installed by hand into `~/.claude/skills/` or uploaded to claude.ai (`docs/claude-connector.md`). Plain instructions: no code, no plugin. Kept true to `push`, `pull`, the connector's tools and the exit codes (§17, 5c). |
 | `mysync mcp`: its tools, their arguments and results, jobs, the allowed-folder resolver, the protocol | `libs/mysync/mcp` | `ToolCatalog.All` is the one tool list; a tool calls Application handlers only. References Application, the JSON contract and `ModelContextProtocol.Core`, nothing else (§10h). |
 | Whether a local path is inside an allowed folder (pure string rules, both path flavours) | `libs/mysync/domain/Mcp` | `AllowedFolderRules`, `McpErrors`. |
 | Looking at local files anywhere (canonical paths, listing, text lines, search) | interface `ILocalBrowser` (Application), `libs/mysync/infrastructure/FileSystem/LocalBrowser` | Bounded reads, never follows links while listing; the caller decides what's allowed. |
@@ -1666,6 +1668,7 @@ The tag is the version. `mysync-` and an optional `v` are stripped; the rest mus
 5. **CLI** (`apps/mysync/Commands/` + `Rendering/`): a thin command, its view, `--json` shape, and any new `ExitCodes` mapping.
 5a. **Both interfaces (the parity rule, §10d):** a new `IFolderSession` member needs a TUI key or screen (`libs/mysync/tui`, an entry in `TuiParity.Keys`) **and** a web route plus the page's use of it (`libs/mysync/local-site-host`: `LocalSiteRoutes.Table`, `LocalSiteParity.Routes`, `Dtos.cs` with the page's `types.ts`; `apps/mysync-local-site`: the screen and `lib/keys.ts`). `ParityTests` and `RoutesTests` fail until both are there. A feature only one interface should have doesn't belong on the session.
 5b. **The connector (§10h):** a new command may get a tool in `libs/mysync/mcp` (`ToolCatalog.All`, `ToolListTests`' table, `StdoutPurityTests`' and `LeakTests`' arguments); it reuses the command's `--json` document from `MySync.JsonContract`. Nothing that takes or returns a credential, and a check the CLI answers with a flag becomes a confirmation result, never a silent default.
+5c. **The skill:** a change to `push`, `pull`, the connector's tools, their options or the exit codes means re-reading `skills/mysync-collect/SKILL.md` and updating it in the same change (and its "Written against mysync" version when it's brought up to date).
 6. **Tests:** unit tests at each layer you touched, contract tests if storage changed, and an end-to-end case if user-visible behaviour changed.
 7. **Verify:** `dotnet build` clean, unit + architecture tests green on all OSes, real-storage suites green (CI).
 8. **Docs:** update this file if a rule, layout, command, exit code or package changed.
