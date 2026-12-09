@@ -1,6 +1,6 @@
 ---
 name: mysync-collect
-description: Collect files, logs and command output from remote servers with mysync, using the mysync connector's tools (mysync mcp) when present and the CLI otherwise, then analyse what came back. Use whenever the user wants logs, configs, dumps or diagnostics from a server or another machine, wants a script run on a server and its output returned, mentions mysync, a share, push, pull or a drop, even if they don't name mysync.
+description: Collect logs, files and command output from servers with mysync (push there, pull here), then analyse them. Use when the user wants anything from a server or another machine, or mentions mysync.
 ---
 
 # Collecting files and logs from remote machines with mysync
@@ -9,6 +9,8 @@ mysync (github.com/usman-jamil/mysync) moves files through the team's own Azure 
 
 - On the **remote machine**, a person runs `mysync push …` (or `mysync pull …` to fetch a script). You can never run anything there.
 - On **this machine**, you work through the mysync connector's tools, or the `mysync` CLI, to publish scripts, fetch what was pushed and read it.
+
+Use this skill whenever the person wants logs, configs, dumps or diagnostics from a server or another machine, wants a script run on a server and its output returned, or mentions mysync, a share, a push, a pull or a drop, even without naming mysync. It uses the mysync connector's tools (`mysync mcp`) when they are there and the CLI otherwise.
 
 Written against mysync 0.23. When a tool or command refuses something, go by its own message and `mysync <command> --help`.
 
@@ -19,8 +21,10 @@ Check in this order and use the first that works. Don't mix them within one task
 | What you have | How to tell | Use |
 |---|---|---|
 | **The mysync connector** | Tools named `list_shares`, `share_folder`, `pull`, `list_pushes`, `search_local_text` … (in Claude Code they appear as `mcp__mysync__<tool>`, or with a plugin's prefix) | The tools. Preferred: storage settings and folder limits are already handled. |
-| **A shell with mysync** | `mysync --version` and `mysync shares --json` both succeed | The CLI with `--json`. |
+| **A shell with mysync** | `mysync --version` and `mysync shares --json` both succeed | The CLI with `--json`. Note the version (below). |
 | **Neither** | No tools; the commands fail or there's no shell | Hand the person every command, for both machines, and work from what they paste or attach. |
+
+**Versions.** This skill assumes 0.23 or later on this machine and on the server. Older ones lack parts of it: `push --stdin` needs 0.22, and the connector (`mysync mcp`) 0.23. If `mysync --version` on either side is older, say which feature is missing and suggest `mysync update` (the person runs it on the server), or use the two-step form instead of a pipe: redirect the output to a file, then push the file. An unknown option on an old server is this, not a typo.
 
 Rules that hold in all three:
 
@@ -108,6 +112,7 @@ Ask which PowerShell it is if you don't know (`$PSVersionTable.PSVersion`). The 
 
 - If a command needs `sudo`, put `sudo` on that command and keep `mysync push` as the normal user, so it still has the storage settings.
 - The left-hand command isn't attached to a terminal, so tools may drop colours and buffer output.
+- If the command prints nothing, the push still succeeds with an empty file and a warning. An empty file in a push folder means the command produced no output, not that the upload failed.
 
 ### One-time transfer
 
@@ -208,8 +213,8 @@ Connector errors carry mysync's code and description; the CLI uses these exit co
 
 | Code | Meaning | What to do |
 |---|---|---|
-| 2 | Usage or configuration: a bad option, a missing storage variable, piping nothing into `--stdin` | Read the message; it names the option or variable. Never guess credentials. |
-| 4 | Folder precondition: a name already taken, local files in the way of a pull, pushing a folder that syncs with that share | Pull into an empty folder; pick another name. |
+| 2 | Usage or configuration: a bad option, a missing storage variable, `--stdin` without a pipe (standard input is a terminal) | Read the message; it names the option or variable. Never guess credentials. |
+| 4 | Folder precondition: a name already taken (`init`, `share_folder` with a `name`, `push` with `new_share`; `push --create` joins the existing share instead), local files in the way of a pull, pushing a folder that syncs with that share | Pull into an empty folder; pick another name, or let the connector generate one. |
 | 5 | Other machines kept committing | Run it again. |
 | 6 | Another mysync is working in that folder (a sync, the TUI or the web page) | Wait, or ask the person to close it. |
 | 8 | Share not found or deleted, credentials rejected, `--latest` on a share with no pushes | Check the name; add `--create` on the server if the share should be new. |
